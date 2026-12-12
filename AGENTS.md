@@ -39,7 +39,7 @@ go run .                       # start server on http://0.0.0.0:9000 (run from r
 go build -o ugeplanen .        # build binary (ship it with templates/ and static/ next to it)
 go vet ./...                   # CI runs this
 go test -race ./...            # CI runs this (with -v)
-gofmt -l .                     # should print nothing for files you touched
+gofmt -l .                     # must print nothing
 docker build -t ugeplanen .    # container image
 ```
 
@@ -108,7 +108,6 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 ## Known quirks
 
 - Templates and static files are read from the working directory at request time. Run the binary from the directory that contains `templates/` and `static/`.
-- `main_test.go` is not currently `gofmt`-clean.
 
 ## Releases
 

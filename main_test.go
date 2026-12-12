@@ -298,8 +298,8 @@ func TestWeekNumberPlacement(t *testing.T) {
 
 	// 1. With ShowWeekNumber = true
 	dataWithWeekNum := TemplateData{
-		Language: "da",
-		Trans:    translations["da"],
+		Language:       "da",
+		Trans:          translations["da"],
 		CurrentWeekNum: 40,
 		State: AppState{
 			Settings: Settings{

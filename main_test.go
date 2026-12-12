@@ -298,8 +298,8 @@ func TestWeekNumberPlacement(t *testing.T) {
 
 	// 1. With ShowWeekNumber = true
 	dataWithWeekNum := TemplateData{
-		Language: "da",
-		Trans:    translations["da"],
+		Language:       "da",
+		Trans:          translations["da"],
 		CurrentWeekNum: 40,
 		State: AppState{
 			Settings: Settings{
@@ -685,5 +685,57 @@ func TestSettingsMigration(t *testing.T) {
 	}
 	if currentState.Settings.MobileLayout != "vertical" {
 		t.Errorf("Expected mobile layout to migrate/fallback to 'vertical', got '%s'", currentState.Settings.MobileLayout)
+	}
+}
+
+func TestSavePlanAtomicCleansUpTempFileOnFailure(t *testing.T) {
+	dir := t.TempDir()
+
+	// Make planPath a non-empty directory: the temp file can be created next
+	// to it, but both the rename and the direct-write fallback fail.
+	blocker := filepath.Join(dir, "plan.json")
+	if err := os.MkdirAll(filepath.Join(blocker, "child"), 0755); err != nil {
+		t.Fatalf("Failed to create blocking directory: %v", err)
+	}
+
+	oldPath := planPath
+	planPath = blocker
+	defer func() { planPath = oldPath }()
+
+	if err := savePlanAtomic(); err == nil {
+		t.Fatal("Expected savePlanAtomic to fail when plan.json is a directory")
+	}
+
+	leftovers, err := filepath.Glob(filepath.Join(dir, "plan.*.json"))
+	if err != nil {
+		t.Fatalf("Glob failed: %v", err)
+	}
+	if len(leftovers) != 0 {
+		t.Errorf("Expected temp file to be removed after failed save, found %v", leftovers)
+	}
+}
+
+func TestSavePlanAtomicWritesNextToPlanPath(t *testing.T) {
+	// Run from a working directory that is separate from the plan directory.
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+
+	planDir := t.TempDir()
+	oldPath := planPath
+	planPath = filepath.Join(planDir, "plan.json")
+	defer func() { planPath = oldPath }()
+
+	if err := savePlanAtomic(); err != nil {
+		t.Fatalf("savePlanAtomic failed: %v", err)
+	}
+	if _, err := os.Stat(planPath); err != nil {
+		t.Fatalf("Expected plan file at %s: %v", planPath, err)
+	}
+
+	for _, d := range []string{workDir, planDir} {
+		leftovers, _ := filepath.Glob(filepath.Join(d, "plan.*.json"))
+		if len(leftovers) != 0 {
+			t.Errorf("Expected no temp files in %s, found %v", d, leftovers)
+		}
 	}
 }

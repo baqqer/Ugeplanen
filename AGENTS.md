@@ -1,0 +1,124 @@
+# AGENTS.md
+
+Guidance for coding agents and contributors working in this repository. This is the single source of project instructions: do not create tool- or vendor-specific instruction files (e.g. `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `copilot-instructions.md`). Update this file instead. Reusable task playbooks ("skills") live in `.agents/skills/<skill-name>/SKILL.md`.
+
+## Project overview
+
+Ugeplanen is a self-hosted weekly planner for a home/family LAN. It is one Go binary (standard library only) that serves server-rendered HTML pages plus a small JSON API, and stores everything in one JSON file (`plan.json`).
+
+- No authentication: it trusts everyone on the local network.
+- UI is bilingual: Danish (`da`, the default) and English (`en`).
+- The dashboard shows **this week** and **next week**, Monday to Sunday.
+- A **template plan** (master blueprint of recurring tasks) feeds both weeks. **Ad-hoc** tasks (`adhoc: true`) are one-off tasks added on the dashboard.
+
+The project is intentionally simple ("vibecoded"): it favors fast iteration and plain standard-library code over abstractions, frameworks or layered architecture.
+
+## Repository layout
+
+```text
+main.go                 # Everything server-side: types, translations, persistence, week logic, HTTP handlers, main()
+main_test.go            # Unit, handler and template-rendering tests (package main)
+templates/              # html/template pages, parsed from disk on every request
+  dashboard.html        #   "/"          – this week + next week grid
+  settings.html         #   "/settings"  – settings form
+  manage_templates.html #   "/templates" – master template editor
+static/                 # Served as-is under /static/ (no build step)
+  css/style.css         #   All styling (CSS variables, light/dark, responsive, touch modes)
+  js/app.js             #   All client JS (fetch calls, toggles, mobile detection, editors)
+Dockerfile              # Multi-stage build -> alpine, runs as non-root user `ugeplanen`, port 9000
+.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*)
+plan.json               # Runtime database, created on first run, git-ignored
+```
+
+## Commands
+
+Requires Go matching `go.mod` (currently `go 1.26.4`). There are no third-party Go modules and no frontend tooling.
+
+```bash
+go run .                       # start server on http://0.0.0.0:9000 (run from repo root: templates/ and static/ are read relative to CWD)
+go build -o ugeplanen .        # build binary (ship it with templates/ and static/ next to it)
+go vet ./...                   # CI runs this
+go test -race ./...            # CI runs this (with -v)
+gofmt -l .                     # must print nothing (CI fails otherwise)
+docker build -t ugeplanen .    # container image
+```
+
+`PLAN_PATH=/some/dir/plan.json` overrides the database location. Tests point `planPath` at a temp dir in `TestMain`, so they never touch a real `plan.json`.
+
+Before finishing a change, run `go vet ./...` and `go test -race ./...` and make sure both pass.
+
+## Architecture notes
+
+### State and persistence (`main.go`)
+
+- Global state: `currentState AppState` guarded by `stateMu sync.RWMutex`.
+- `AppState` = `Settings`, `WeekPlan`, `NextWeekPlan`, `TemplatePlan`, `LastWeekNum`.
+- `WeekPlan` has seven fixed `Day` fields (`Monday`…`Sunday`). Days are addressed by lowercase keys (`"monday"`…). `WeekPlan.Days()` gives ordered iteration; handlers map a key to a `*Day` with a `switch`.
+- `loadPlan()` reads the file, or creates and saves defaults if it is missing/empty, then **repairs/migrates** older data (empty strings, missing day names, missing `next_week_plan`).
+- `savePlanAtomic()` marshals under `RLock`, writes a temp file in `planPath`'s directory and `os.Rename`s it over `planPath`; if the temp file can't be created or the rename fails (e.g. `device or resource busy` from a Docker single-file bind mount) it falls back to truncate-and-write (`writePlanDirect`). Keep this fallback.
+- Locking pattern used everywhere: `stateMu.Lock()` → mutate → `stateMu.Unlock()` → `savePlanAtomic()`. `savePlanAtomic` takes `RLock` itself, so **never call it while holding `stateMu`** (it will deadlock).
+
+### Week logic
+
+- `checkWeekTransition()` runs on each dashboard render. When the ISO week changes it either shifts `NextWeekPlan` into `WeekPlan` and regenerates next week from the template, or (if `AutoResetWeek`, or more than one week passed) resets both weeks from the template.
+- `resetWeekPlanKeepAdHoc()` rebuilds a week from the template with fresh IDs and `done=false` while **keeping ad-hoc tasks**. Saving the template (`/api/save-template`) applies it to both weeks this way.
+- Task IDs are generated strings (`task_<unixnano>` / `task_<day>_<unixnano>_<i>`). Tasks within a day are kept sorted by `sortTasks()`.
+
+### HTTP surface
+
+| Route | Method | Purpose |
+|---|---|---|
+| `/` | GET | Dashboard (also triggers week transition) |
+| `/settings` | GET | Settings page |
+| `/templates` | GET | Template editor page |
+| `/static/…` | GET | Static assets |
+| `/api/toggle-task` | POST JSON | `{day, task_id, done, week_target}` |
+| `/api/add-task` | POST JSON | `{day, time, title, week_target}` → ad-hoc task |
+| `/api/delete-task` | POST JSON | delete a task |
+| `/api/save` | POST JSON | replace the whole `Settings` object |
+| `/api/get-template` | GET | template `WeekPlan` as JSON |
+| `/api/save-template` | POST JSON | replace template, re-sync both weeks |
+| `/reset-week` | GET | reset current week from template, redirect `/` |
+| `/set-language` | GET/POST | `lang=da|en`, redirect to Referer |
+
+`week_target` is `"current"` (default) or `"next"`. All routes are wrapped by `loggingMiddleware`.
+
+### Templates, translations and frontend
+
+- Every page gets `TemplateData` from `getTemplateData()`: `.Language`, `.State`, `.Trans` (UI strings for the active language), `.Weeks`, `.CurrentDay`, `.CurrentWeekNum`, `.DayKeys`.
+- Template funcs: `getDayName`, `getDayIndex`, `getDayDate`.
+- UI strings live in the `translations` map in `main.go` and are used as `{{ index .Trans "key" }}`. Strings JS needs are passed through `data-*` attributes (e.g. `data-success-msg`).
+- `app.js` adds `body.is-mobile` from user-agent/touch detection. Templates add `touch-friendly` and `row-tap-toggle` body classes from settings. CSS changes behavior based on these classes.
+
+## Rules and conventions
+
+1. **Standard library only.** Do not add Go modules, web frameworks, ORMs or databases. Do not add npm, bundlers, TypeScript, CSS frameworks (Tailwind etc.) or JS libraries. Plain HTML, plain CSS, plain JS.
+2. **Keep `plan.json` backward compatible.** Any schema change must load old files correctly. Put repair/migration logic in `loadPlan()` and add a test (see `TestSettingsMigration`, `TestLoadEmptyPlan`). Remember that a missing JSON bool decodes as `false`, so a new setting that should default to `true` needs explicit migration handling.
+3. **Every user-visible string needs both `da` and `en` entries** in `translations`. Danish is the default language. User-entered content (task titles/times) is shown as entered. Rely on `html/template` auto-escaping and never wrap user data in `template.HTML`.
+4. **Persistence:** always go through `savePlanAtomic()` and follow the locking pattern above. Do not remove the bind-mount fallback.
+5. **Logging:** all traffic goes through `loggingMiddleware`. Keep the log format, with latency as `%.3fms`.
+6. **Networking:** the server listens on `0.0.0.0:9000` for LAN use. Do not add public-internet features (auth, TLS, remote APIs) unless explicitly asked. Document anything network-facing as LAN-only.
+7. **Mobile/touch:** under `body.is-mobile`, header `.controls` buttons must stack vertically at full width. Touch-friendly mode enlarges targets and hides task checkboxes in favor of full-row tapping. Check new UI under `is-mobile`, `touch-friendly` and `row-tap-toggle`, in both light and dark mode.
+8. **Docker docs:** when documenting single-file bind mounts, say that `plan.json` must exist on the host first (`touch plan.json`) and be writable by the container's non-root user (`chmod 666 plan.json` or `-u $(id -u):$(id -g)`). Mention the `PLAN_PATH` + directory-mount alternative.
+9. **Tests:** add or update tests in `main_test.go` for behavior changes, especially persistence, migration, week transitions and template output. Template tests render the real files in `templates/`.
+10. **Docs:** keep `README.md` (features, schema, run instructions) in sync with behavior changes, and update this file when architecture or conventions change.
+11. **No AI attribution.** Never attribute commits, pull requests, issues, comments, code or docs to an AI, LLM, coding assistant or its vendor. No `Co-Authored-By` or similar trailers, no "Generated with" footers, no session links, no model or tool names. See `.agents/skills/no-ai-attribution`.
+12. **Style:** run `gofmt`. Match existing patterns (closures registered in `main()`, explicit per-day `switch`) rather than refactoring broadly as a side effect of a feature change.
+
+## Known quirks
+
+- Templates and static files are read from the working directory at request time. Run the binary from the directory that contains `templates/` and `static/`.
+
+## Releases
+
+Pushing a tag `v*` runs `release.yml`: the gofmt check, vet and tests (same as CI), then cross-compiled archives (linux amd64/arm64/armv7, windows amd64, darwin arm64) attached to a GitHub release, and a multi-arch image pushed to `ghcr.io/baqqer/ugeplanen`. Tags containing `-` (pre-releases) do not update `latest`. The tag is stamped into `main.version` (binaries via `-ldflags -X`, the image via the `VERSION` build arg) and logged at startup; local builds report `dev`. Do not create tags or releases unless asked.
+
+## Skills
+
+Task playbooks in `.agents/skills/`:
+
+- `add-setting`: add a new user setting end to end (struct, defaults, migration, settings page, JS payload, translations, tests).
+- `add-api-endpoint`: add a JSON API route that follows the locking, persistence and validation conventions.
+- `add-ui-text`: add or change user-visible text with Danish and English translations.
+- `no-ai-attribution`: keep commits, PRs, comments and docs free of AI/LLM attribution.
+- `verify-change`: the checks to run before calling a change done.

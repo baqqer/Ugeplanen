@@ -91,6 +91,10 @@ type AppState struct {
 	LastWeekNum  int      `json:"last_week_num"` // Stores the last ISO week number rendered/processed
 }
 
+// version is the build version. Release builds set it with
+// -ldflags "-X main.version=<tag>"; local builds report "dev".
+var version = "dev"
+
 var (
 	currentState AppState
 	stateMu      sync.RWMutex
@@ -366,17 +370,19 @@ func savePlanAtomic() error {
 		return err
 	}
 
-	// Create a temp file in the same directory to guarantee atomic rename
-	tmpFile, err := os.CreateTemp(".", "plan.*.json")
+	// Create the temp file next to planPath so the rename stays on one filesystem.
+	tmpFile, err := os.CreateTemp(filepath.Dir(planPath), "plan.*.json")
 	if err != nil {
-		return err
+		// The directory may not be writable even though plan.json is
+		// (e.g. a single-file bind mount), so fall back to a direct write.
+		log.Printf("Warning: could not create temp file next to %s (%v), falling back to direct write", planPath, err)
+		return writePlanDirect(data, err)
 	}
 	tmpName := tmpFile.Name()
-	defer func() {
-		if err != nil {
-			os.Remove(tmpName)
-		}
-	}()
+	// Always remove the temp file on exit. After a successful rename it no
+	// longer exists under this name, so this is a no-op; on every failure
+	// path (including a failed direct-write fallback) it cleans up.
+	defer os.Remove(tmpName)
 
 	if _, err = tmpFile.Write(data); err != nil {
 		tmpFile.Close()
@@ -386,25 +392,29 @@ func savePlanAtomic() error {
 		return err
 	}
 
-	renameErr := os.Rename(tmpName, planPath)
-	if renameErr != nil {
+	if renameErr := os.Rename(tmpName, planPath); renameErr != nil {
 		// If rename fails (e.g. because of Docker single-file bind mount block),
 		// fall back to direct file write (truncate and write).
 		log.Printf("Warning: atomic rename failed (%v), falling back to direct write for %s", renameErr, planPath)
+		return writePlanDirect(data, renameErr)
+	}
+	return nil
+}
 
-		f, errWrite := os.OpenFile(planPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0666)
-		if errWrite != nil {
-			return fmt.Errorf("direct write fallback failed: %v (original rename error: %v)", errWrite, renameErr)
-		}
-		defer f.Close()
-
-		if _, errWrite = f.Write(data); errWrite != nil {
-			return fmt.Errorf("direct write fallback write failed: %v (original rename error: %v)", errWrite, renameErr)
-		}
-
-		// Remove the temp file now that we succeeded via fallback
-		_ = os.Remove(tmpName)
-		return nil
+// writePlanDirect truncates and writes data to planPath in place. It is the
+// fallback when an atomic temp-file rename is not possible. cause is the error
+// that forced the fallback and is included in any returned error.
+func writePlanDirect(data []byte, cause error) error {
+	f, err := os.OpenFile(planPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0666)
+	if err != nil {
+		return fmt.Errorf("direct write fallback failed: %v (original error: %v)", err, cause)
+	}
+	if _, err = f.Write(data); err != nil {
+		f.Close()
+		return fmt.Errorf("direct write fallback write failed: %v (original error: %v)", err, cause)
+	}
+	if err = f.Close(); err != nil {
+		return fmt.Errorf("direct write fallback close failed: %v (original error: %v)", err, cause)
 	}
 	return nil
 }
@@ -1139,7 +1149,7 @@ func main() {
 	port := "9000"
 	localIP := getLocalIP()
 
-	log.Printf("Ugeplanen server is running!")
+	log.Printf("Ugeplanen %s server is running!", version)
 	log.Printf("-> Local access: http://localhost:%s", port)
 	if localIP != "localhost" {
 		log.Printf("-> Network access: http://%s:%s", localIP, port)

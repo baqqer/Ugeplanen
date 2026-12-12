@@ -26,7 +26,7 @@ static/                 # Served as-is under /static/ (no build step)
   css/style.css         #   All styling (CSS variables, light/dark, responsive, touch modes)
   js/app.js             #   All client JS (fetch calls, toggles, mobile detection, editors)
 Dockerfile              # Multi-stage build -> alpine, runs as non-root user `ugeplanen`, port 9000
-.github/workflows/      # ci.yml (vet, race tests, cross-builds, docker build) / release.yml (on tags v*)
+.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*)
 plan.json               # Runtime database, created on first run, git-ignored
 ```
 
@@ -39,7 +39,7 @@ go run .                       # start server on http://0.0.0.0:9000 (run from r
 go build -o ugeplanen .        # build binary (ship it with templates/ and static/ next to it)
 go vet ./...                   # CI runs this
 go test -race ./...            # CI runs this (with -v)
-gofmt -l .                     # must print nothing
+gofmt -l .                     # must print nothing (CI fails otherwise)
 docker build -t ugeplanen .    # container image
 ```
 

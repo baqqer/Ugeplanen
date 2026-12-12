@@ -7,7 +7,7 @@ description: Checks to run before calling any Ugeplanen change done. Covers form
 
 Run from the repository root.
 
-1. **Format**: `gofmt -l .` should list none of the files you changed. Fix with `gofmt -w <file>`.
+1. **Format**: `gofmt -l .` must print nothing (CI fails otherwise). Fix with `gofmt -w <file>`.
 2. **Vet**: `go vet ./...`
 3. **Test**: `go test -race ./...` (CI also uses `-v`). Add tests for new behavior.
 4. **Smoke test** (for UI or handler changes), using a throwaway database so the real `plan.json` is untouched:

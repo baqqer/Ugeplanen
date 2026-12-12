@@ -12,6 +12,7 @@ Ugeplanen is a lightweight, self-contained weekly calendar and task planner desi
 * **Master Template Blueprint**: Define a standard weekly schedule of recurring tasks (such as chores, lessons, or meals). The active week can be manually or automatically reset back to this blueprint at any time.
 * **Ad-hoc Tasks**: Add quick, one-off tasks directly to any day on the dashboard. These tasks can be completed or deleted on the fly and are cleared out when a new week is started.
 * **On-the-fly Localization**: Full English and Danish translations are supported. Language preference is saved in the user settings and dynamically updates the interface on reload.
+* **Tablet-First Design**: Optimized for tablets (such as a wall-mounted or kitchen tablet) in portrait and landscape, and built to work well on phones too. Desktop browsers are supported.
 * **Mobile Touch Support**: Customizable options for Touch-Friendly Mode (enlarging buttons and inputs, removing task radio/checkbox buttons for seamless full-row tapping) and Row-Tap Toggle (allowing you to check off tasks by tapping anywhere on their card row).
 * **Automatic Mobile Layout**: Automatically detects when accessed by mobile devices (via user-agent and touch metrics) and stacks dashboard action buttons vertically for perfect full-width visibility and finger-friendly tap targets.
 * **Automatic Weekly Reset**: An optional setting that automatically detects a calendar ISO week transition on render and refreshes the active week with a fresh, uncompleted clone of the master template plan.
@@ -169,10 +170,33 @@ The entire state is maintained in `plan.json` in the working directory:
 }
 ```
 
+## Known Issues / TODO
+
+Open bugs and planned improvements. Add an entry when you find a problem you are not fixing right away. Remove it in the change that fixes it. Tablet issues come first because tablets are the primary target.
+
+### Tablet
+- [ ] **Tablets get the phone layout.** `app.js` adds `body.is-mobile` from the user agent (iPad, Android) or touch with width ≤ 768px, so tablets in both orientations get phone styling, such as full-width stacked header buttons. iPadOS 13+ Safari reports a desktop user agent, so a real iPad in landscape may get the desktop layout instead. Tablets need their own, consistent detection and layout.
+- [ ] **The week grid wraps on tablets.** Days wrap 5+2 in landscape (1080px) and 4+3 in portrait (810px) instead of showing the full week in one row. Long titles wrap into narrow columns.
+- [ ] **Small tap targets in touch-friendly mode** (under 40px): the dashboard `+` quick-add (32px) and the ad-hoc delete `x` (34px), the settings checkbox labels (about 24px tall), and the template editor Copy, Delete and Add buttons (38px).
+
+### Phone
+- [ ] **The template editor scrolls horizontally in touch-friendly mode.** On a 390px-wide phone, `table.edit-tasks-table` is 20px (Danish) or 5px (English) wider than the screen.
+- [ ] **The template editor's title field is too narrow.** Only 2–3 characters are visible ("Mo", "Aft"), and the color select is under 40px wide.
+
+### Translations
+- [ ] **The template editor's Copy and Delete buttons are always in English**, including on Danish pages.
+- [ ] **Hardcoded strings in `app.js`:** the ad-hoc delete confirmation is always in English. The "no tasks" text shown after deleting a day's last ad-hoc task is always in Danish.
+
 ## Testing
 
 The application includes unit and template rendering test suites. To run tests:
 
 ```bash
 go test -v ./...
+```
+
+UI changes can be checked in a headless browser on tablet, phone and desktop with the `ui-check` script, described in `.agents/skills/ui-check/SKILL.md`. It needs Playwright installed on the machine; it isn't a project dependency.
+
+```bash
+node .agents/skills/ui-check/ui-check.cjs
 ```

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // UI check for Ugeplanen: builds and starts the server against a throwaway
-// plan file, seeds it, screenshots every page across languages, viewports,
+// plan file, seeds it, screenshots every page across languages, viewports
+// (tablet first: it is the primary target; phones must work well too),
 // color schemes and touch modes, runs the main interactions, and reports
 // console errors, failed requests, layout problems and persistence mismatches.
 //
@@ -57,7 +58,10 @@ const DEFAULT_SETTINGS = {
   touch_friendly_mode: false, row_tap_toggle: false, auto_reset_week: false,
 };
 
+const MIN_TOUCH_TARGET = 40; // px, smallest acceptable tap target in touch-friendly mode
+
 const issues = [];
+const notes = [];
 const screenshots = [];
 const issue = (where, msg) => { issues.push({ where, msg }); console.log(`  ISSUE [${where}] ${msg}`); };
 
@@ -105,11 +109,11 @@ function seedTemplate() {
 }
 
 // ------------------------------------------------------------ page checks --
-async function checkPage(page, where, { mobile, language, isDashboard }) {
+async function checkPage(page, where, { kind, vpName, language, isDashboard, touchMode }) {
   const lang = await page.getAttribute('html', 'lang');
   if (lang !== language) issue(where, `<html lang> is "${lang}", expected "${language}"`);
 
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate((MIN) => {
     const doc = document.documentElement;
     const controls = document.querySelector('.controls');
     return {
@@ -129,14 +133,33 @@ async function checkPage(page, where, { mobile, language, isDashboard }) {
       })(),
       boldEscape: [...document.querySelectorAll('b')].some((b) => b.textContent === 'escape-test'),
       literalEscape: document.body.innerText.includes('<b>escape-test</b>'),
+      smallTargets: (() => {
+        // Visible interactive elements smaller than the minimum tap size.
+        // Checkboxes are measured by their label, which is what gets tapped.
+        const sel = 'a.btn, button, input:not([type=checkbox]), select, label.checkbox-container';
+        const small = [];
+        for (const el of document.querySelectorAll(sel)) {
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue;
+          if (Math.min(r.width, r.height) < MIN) {
+            small.push(`${el.tagName.toLowerCase()}${[...el.classList].map((c) => '.' + c).join('')} ${Math.round(r.width)}x${Math.round(r.height)}`);
+          }
+        }
+        return small;
+      })(),
     };
-  });
+  }, MIN_TOUCH_TARGET);
 
-  if (mobile) {
-    if (!result.isMobileClass) issue(where, 'body.is-mobile was not set on a mobile device');
+  if (kind !== 'desktop') notes.push(`${vpName}: body.is-mobile ${result.isMobileClass ? 'set' : 'not set'}`);
+  if (kind === 'phone') {
+    if (!result.isMobileClass) issue(where, 'body.is-mobile was not set on a phone');
     if (result.controlsDirection && result.controlsDirection !== 'column') {
       issue(where, `.controls flex-direction is "${result.controlsDirection}" on mobile, expected "column"`);
     }
+  }
+  if (touchMode && kind !== 'desktop' && result.smallTargets.length) {
+    const unique = [...new Set(result.smallTargets.map((t) => t.replace(/ \d+x\d+$/, '')))];
+    issue(where, `${result.smallTargets.length} tap target(s) under ${MIN_TOUCH_TARGET}px in touch mode: ${unique.slice(0, 6).join(', ')}${unique.length > 6 ? ', ...' : ''}`);
   }
   if (result.overflowX > 1) {
     issue(where, `page scrolls horizontally by ${result.overflowX}px` + (result.overflowCulprit ? ` (widest: ${result.overflowCulprit})` : ''));
@@ -159,9 +182,13 @@ async function runMatrix(browser) {
   const languages = opt.quick ? ['da'] : ['da', 'en'];
   const schemes = opt.quick ? ['light'] : ['light', 'dark'];
   const modes = opt.quick ? ['default'] : ['default', 'touch'];
+  // Tablets are the primary target; phones must work well; desktop must work.
   const viewports = [
-    { name: 'desktop', context: { viewport: { width: 1366, height: 900 } }, mobile: false },
-    { name: 'mobile', context: { ...devices['iPhone 13'] }, mobile: true },
+    { name: 'tablet-landscape', context: { ...devices['iPad (gen 7) landscape'] }, kind: 'tablet' },
+    { name: 'tablet-portrait', context: { ...devices['iPad (gen 7)'] }, kind: 'tablet' },
+    { name: 'android-tablet', context: { ...devices['Galaxy Tab S4'] }, kind: 'tablet' },
+    { name: 'phone', context: { ...devices['iPhone 13'] }, kind: 'phone' },
+    { name: 'desktop', context: { viewport: { width: 1366, height: 900 } }, kind: 'desktop' },
   ];
   const pages = [
     { name: 'dashboard', path: '/', isDashboard: true },
@@ -183,7 +210,7 @@ async function runMatrix(browser) {
             whereRef.where = name;
             const res = await page.goto(BASE + p.path, { waitUntil: 'networkidle' });
             if (!res || res.status() !== 200) issue(name, `page returned ${res && res.status()}`);
-            await checkPage(page, name, { mobile: vp.mobile, language, isDashboard: p.isDashboard });
+            await checkPage(page, name, { kind: vp.kind, vpName: vp.name, language, isDashboard: p.isDashboard, touchMode: mode === 'touch' });
             const file = path.join(opt.out, `${name}.png`);
             await page.screenshot({ path: file, fullPage: true });
             screenshots.push(file);
@@ -199,7 +226,8 @@ async function runMatrix(browser) {
 async function runInteractions(browser, planPath) {
   console.log('Interactions:');
   await saveSettings({ language: 'da' });
-  const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  // Run on the primary target device, with taps instead of mouse clicks.
+  const context = await browser.newContext({ ...devices['iPad (gen 7) landscape'] });
   const page = await context.newPage();
   const whereRef = { where: 'interactions' };
   watchPage(page, whereRef);
@@ -347,9 +375,13 @@ async function runInteractions(browser, planPath) {
       '',
       ...issues.map((i) => `- [${i.where}] ${i.msg}`),
       '',
+      '## Notes',
+      '',
+      ...[...new Set(notes)].map((n) => `- ${n}`),
+      '',
     ].join('\n');
     fs.writeFileSync(path.join(opt.out, 'report.md'), report);
-    fs.writeFileSync(path.join(opt.out, 'report.json'), JSON.stringify({ screenshots, issues }, null, 2));
+    fs.writeFileSync(path.join(opt.out, 'report.json'), JSON.stringify({ screenshots, issues, notes }, null, 2));
     console.log(`\n${issues.length} issue(s). Report: ${path.join(opt.out, 'report.md')}`);
     exitCode = issues.length ? 1 : 0;
   } catch (e) {

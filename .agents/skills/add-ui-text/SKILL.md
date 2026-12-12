@@ -14,8 +14,9 @@ All interface text is translated. Danish (`da`) is the default and must read nat
 3. For text needed by `static/js/app.js` (toasts, confirms), put it on an element as a `data-*` attribute in the template (e.g. `data-success-msg="{{ index .Trans "saved" }}"`) and read it via `element.dataset`. Keep a short English fallback in JS.
 4. Never translate or alter user-entered content (task titles and times). Show it as entered and let `html/template` escape it.
 5. Day names come from `Day.DayNameDa` / `DayNameEn` via `getDayName`. Month abbreviations for Danish dates are in `daMonths`.
-6. Check both languages: switch with `/set-language?lang=en` and `/set-language?lang=da`.
-7. Optional check that the key sets match:
+6. Make sure the text fits in both languages on a tablet (the primary target) and a phone. Danish words are often longer than English ones. Run `ui-check` and look at the tablet and phone screenshots.
+7. Check both languages: switch with `/set-language?lang=en` and `/set-language?lang=da`.
+8. Optional check that the key sets match:
    ```bash
    go test -run TestTemplates ./...
    ```

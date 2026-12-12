@@ -20,8 +20,9 @@ Run from the repository root.
    kill %1
    ```
    All pages should return `200`.
-5. **UI** (for changes to `templates/`, `static/` or rendered output): run the `ui-check` skill and look at the screenshots for the pages you changed.
+5. **UI** (for changes to `templates/`, `static/` or rendered output): run the `ui-check` skill and look at the screenshots for the pages you changed. Tablets are the primary target and phones must work well, so check tablet screenshots first, then phone, then desktop. New `ui-check` issues mean the change isn't done. Issues already in README's Known Issues list don't count.
 6. **Compatibility**: if `Settings`, `Task`, `Day`, `WeekPlan` or `AppState` changed, confirm that an older `plan.json` without the new fields still loads with sensible values.
 7. **Docker** (only if `Dockerfile`, file paths or persistence changed): `docker build -t ugeplanen .`
-8. **Attribution**: commit messages and PR text contain no AI or LLM attribution (see `no-ai-attribution`).
-9. **Docs**: update `README.md` (features, schema) and `AGENTS.md` (routes, conventions) if behavior changed.
+8. **Known issues**: add any problem you found but didn't fix to the Known Issues / TODO list in `README.md`. Remove entries your change fixed.
+9. **Attribution**: commit messages and PR text contain no AI or LLM attribution (see `no-ai-attribution`).
+10. **Docs**: update `README.md` (features, schema) and `AGENTS.md` (routes, conventions) if behavior changed.

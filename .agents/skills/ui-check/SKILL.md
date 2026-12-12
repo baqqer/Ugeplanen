@@ -1,9 +1,11 @@
 ---
 name: ui-check
-description: Check Ugeplanen UI changes in a real headless browser. Screenshots every page in both languages, on desktop and phone, in light and dark mode and in touch mode, then clicks through the main actions and checks that plan.json was updated. Use after changing templates/, static/css/style.css, static/js/app.js or anything that affects rendered pages.
+description: Check Ugeplanen UI changes in a real headless browser. Screenshots every page on tablets (the primary target), a phone and desktop, in both languages, in light and dark mode and in touch mode, then clicks through the main actions and checks that plan.json was updated. Use after changing templates/, static/css/style.css, static/js/app.js or anything that affects rendered pages.
 ---
 
 # UI check
+
+**Ugeplanen is optimized for tablets and must work well on phones.** Judge every change on the tablet screenshots first, then the phone, then desktop.
 
 Go template tests in `main_test.go` check the generated HTML. They can't see CSS layout or JavaScript behavior. This skill covers that by driving the real app in a headless browser.
 
@@ -18,8 +20,8 @@ Go template tests in `main_test.go` check the generated HTML. They can't see CSS
 From the repository root:
 
 ```bash
-node .agents/skills/ui-check/ui-check.cjs            # full run: 48 screenshots + interactions
-node .agents/skills/ui-check/ui-check.cjs --quick    # Danish, light, default mode only (6 screenshots)
+node .agents/skills/ui-check/ui-check.cjs            # full run: 120 screenshots + interactions
+node .agents/skills/ui-check/ui-check.cjs --quick    # Danish, light, default mode only (15 screenshots)
 node .agents/skills/ui-check/ui-check.cjs --out /some/dir --skip-interactions
 ```
 
@@ -31,15 +33,27 @@ The script:
 
 ## What it checks automatically
 
-For each page (`/`, `/settings`, `/templates`) × language (`da`, `en`) × viewport (desktop 1366×900, iPhone 13) × color scheme (light, dark) × mode (default, touch-friendly with row tap):
+For each page (`/`, `/settings`, `/templates`) × language (`da`, `en`) × device × color scheme (light, dark) × mode (default, touch-friendly with row tap). Devices, in priority order:
+
+| Name | Device | Size |
+|---|---|---|
+| `tablet-landscape` | iPad (gen 7) | 1080×810 |
+| `tablet-portrait` | iPad (gen 7) | 810×1080 |
+| `android-tablet` | Galaxy Tab S4 | 712×1138 |
+| `phone` | iPhone 13 | 390×664 |
+| `desktop` | plain browser | 1366×900 |
+
+Checks:
 
 - the page returns 200, with no console errors, uncaught JS errors, failed requests or 4xx/5xx responses
 - `<html lang>` matches the selected language
 - on phones: `body.is-mobile` is set and the header `.controls` stack vertically (`flex-direction: column`)
+- on tablets and phones in touch-friendly mode: no tap target (buttons, links, inputs, selects, checkbox labels) is smaller than 40px
+- the report's **Notes** section records whether each tablet or phone got `body.is-mobile`
 - no horizontal scrolling; if there is any, the element that sticks out is named
 - the dashboard shows task titles literally (HTML escaping works)
 
-Interactions on desktop, each verified against `plan.json`:
+Interactions on an iPad in landscape (the primary target), each verified against `plan.json`:
 - tick a task's checkbox
 - quick-add an ad-hoc task, then delete it (the confirm dialog is accepted)
 - in touch mode, tap a task row to toggle it
@@ -48,12 +62,17 @@ Interactions on desktop, each verified against `plan.json`:
 
 ## What you still have to look at
 
-The script can't judge appearance. **Open the screenshots for the pages your change touched** and check:
+The script can't judge appearance. **Open the screenshots for the pages your change touched, tablet screenshots first**, and check:
 - text is readable, with enough contrast in dark mode and nothing cut off or overlapping
 - inputs are wide enough to read on phones
 - all visible text is in the page's language (hardcoded English or Danish strings aren't detected automatically)
 - touch targets look large enough in touch-friendly mode
+- on tablets: the layout uses the space well in both orientations (e.g. the week reads as a week, not a phone layout stretched out)
 - the change looks the way it was intended to
+
+## Known issues
+
+Anything found and not fixed in the current change goes into the **Known Issues / TODO** list in `README.md`. Remove the entry when it's fixed. Existing entries are expected to keep showing up in the report until they're fixed.
 
 ## Extending
 

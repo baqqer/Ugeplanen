@@ -19,8 +19,9 @@ Run from the repository root.
    curl -s http://localhost:9000/api/get-template | head -c 200; echo
    kill %1
    ```
-   All pages should return `200`. For visual changes, check both languages, a narrow mobile viewport (`body.is-mobile`), touch-friendly mode, and light/dark color schemes.
-5. **Compatibility**: if `Settings`, `Task`, `Day`, `WeekPlan` or `AppState` changed, confirm that an older `plan.json` without the new fields still loads with sensible values.
-6. **Docker** (only if `Dockerfile`, file paths or persistence changed): `docker build -t ugeplanen .`
-7. **Attribution**: commit messages and PR text contain no AI or LLM attribution (see `no-ai-attribution`).
-8. **Docs**: update `README.md` (features, schema) and `AGENTS.md` (routes, conventions) if behavior changed.
+   All pages should return `200`.
+5. **UI** (for changes to `templates/`, `static/` or rendered output): run the `ui-check` skill and look at the screenshots for the pages you changed.
+6. **Compatibility**: if `Settings`, `Task`, `Day`, `WeekPlan` or `AppState` changed, confirm that an older `plan.json` without the new fields still loads with sensible values.
+7. **Docker** (only if `Dockerfile`, file paths or persistence changed): `docker build -t ugeplanen .`
+8. **Attribution**: commit messages and PR text contain no AI or LLM attribution (see `no-ai-attribution`).
+9. **Docs**: update `README.md` (features, schema) and `AGENTS.md` (routes, conventions) if behavior changed.

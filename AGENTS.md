@@ -27,7 +27,6 @@ static/                 # Served as-is under /static/ (no build step)
   js/app.js             #   All client JS (fetch calls, toggles, mobile detection, editors)
 Dockerfile              # Multi-stage build -> alpine, runs as non-root user `ugeplanen`, port 9000
 .github/workflows/      # ci.yml (vet, race tests, cross-builds, docker build) / release.yml (on tags v*)
-public/                 # Stray static-site-generator output, not used by the app. Do not edit; do not add to it.
 plan.json               # Runtime database, created on first run, git-ignored
 ```
 

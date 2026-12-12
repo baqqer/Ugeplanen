@@ -111,7 +111,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 
 ## Releases
 
-Pushing a tag `v*` runs `release.yml`: tests, then cross-compiled archives (linux amd64/arm64/armv7, windows amd64, darwin arm64) attached to a GitHub release, and a multi-arch image pushed to `ghcr.io/baqqer/ugeplanen`. Tags containing `-` (pre-releases) do not update `latest`. The tag is stamped into `main.version` (binaries via `-ldflags -X`, the image via the `VERSION` build arg) and logged at startup; local builds report `dev`. Do not create tags or releases unless asked.
+Pushing a tag `v*` runs `release.yml`: the gofmt check and tests, then cross-compiled archives (linux amd64/arm64/armv7, windows amd64, darwin arm64) attached to a GitHub release, and a multi-arch image pushed to `ghcr.io/baqqer/ugeplanen`. Tags containing `-` (pre-releases) do not update `latest`. The tag is stamped into `main.version` (binaries via `-ldflags -X`, the image via the `VERSION` build arg) and logged at startup; local builds report `dev`. Do not create tags or releases unless asked.
 
 ## Skills
 

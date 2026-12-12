@@ -18,6 +18,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
       - run: go test -race ./...
 
   binaries:

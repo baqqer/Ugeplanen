@@ -91,6 +91,10 @@ type AppState struct {
 	LastWeekNum  int      `json:"last_week_num"` // Stores the last ISO week number rendered/processed
 }
 
+// version is the build version. Release builds set it with
+// -ldflags "-X main.version=<tag>"; local builds report "dev".
+var version = "dev"
+
 var (
 	currentState AppState
 	stateMu      sync.RWMutex
@@ -1139,7 +1143,7 @@ func main() {
 	port := "9000"
 	localIP := getLocalIP()
 
-	log.Printf("Ugeplanen server is running!")
+	log.Printf("Ugeplanen %s server is running!", version)
 	log.Printf("-> Local access: http://localhost:%s", port)
 	if localIP != "localhost" {
 		log.Printf("-> Network access: http://%s:%s", localIP, port)

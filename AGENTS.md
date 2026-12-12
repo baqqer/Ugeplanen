@@ -109,12 +109,11 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 
 - Templates and static files are read from the working directory at request time. Run the binary from the directory that contains `templates/` and `static/`.
 - `savePlanAtomic()` creates its temp file in `.` (the CWD), not next to `PLAN_PATH`. If they are on different filesystems the rename fails and the direct-write fallback is used.
-- `release.yml` passes `-X main.version=…`, but `main.go` declares no `version` variable, so the flag has no effect.
 - `main_test.go` is not currently `gofmt`-clean.
 
 ## Releases
 
-Pushing a tag `v*` runs `release.yml`: tests, then cross-compiled archives (linux amd64/arm64/armv7, windows amd64, darwin arm64) attached to a GitHub release, and a multi-arch image pushed to `ghcr.io/baqqer/ugeplanen`. Tags containing `-` (pre-releases) do not update `latest`. Do not create tags or releases unless asked.
+Pushing a tag `v*` runs `release.yml`: tests, then cross-compiled archives (linux amd64/arm64/armv7, windows amd64, darwin arm64) attached to a GitHub release, and a multi-arch image pushed to `ghcr.io/baqqer/ugeplanen`. Tags containing `-` (pre-releases) do not update `latest`. The tag is stamped into `main.version` (binaries via `-ldflags -X`, the image via the `VERSION` build arg) and logged at startup; local builds report `dev`. Do not create tags or releases unless asked.
 
 ## Skills
 

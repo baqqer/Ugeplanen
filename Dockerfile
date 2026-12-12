@@ -12,8 +12,11 @@ WORKDIR /build
 COPY go.mod ./
 COPY main.go ./
 
+# Version stamped into the binary (set by the release workflow)
+ARG VERSION=dev
+
 # Compile binary and strip debug symbols to minimize file size
-RUN go build -ldflags="-w -s" -o ugeplanen main.go
+RUN go build -ldflags="-w -s -X main.version=${VERSION}" -o ugeplanen main.go
 
 # Stage 2: Create highly-optimized final runner image
 FROM alpine:3.21

@@ -22,4 +22,5 @@ Run from the repository root.
    All pages should return `200`. For visual changes, check both languages, a narrow mobile viewport (`body.is-mobile`), touch-friendly mode, and light/dark color schemes.
 5. **Compatibility**: if `Settings`, `Task`, `Day`, `WeekPlan` or `AppState` changed, confirm that an older `plan.json` without the new fields still loads with sensible values.
 6. **Docker** (only if `Dockerfile`, file paths or persistence changed): `docker build -t ugeplanen .`
-7. **Docs**: update `README.md` (features, schema) and `AGENTS.md` (routes, conventions) if behavior changed.
+7. **Attribution**: commit messages and PR text contain no AI or LLM attribution (see `no-ai-attribution`).
+8. **Docs**: update `README.md` (features, schema) and `AGENTS.md` (routes, conventions) if behavior changed.

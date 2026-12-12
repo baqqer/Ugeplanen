@@ -103,7 +103,8 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 8. **Docker docs:** when documenting single-file bind mounts, say that `plan.json` must exist on the host first (`touch plan.json`) and be writable by the container's non-root user (`chmod 666 plan.json` or `-u $(id -u):$(id -g)`). Mention the `PLAN_PATH` + directory-mount alternative.
 9. **Tests:** add or update tests in `main_test.go` for behavior changes, especially persistence, migration, week transitions and template output. Template tests render the real files in `templates/`.
 10. **Docs:** keep `README.md` (features, schema, run instructions) in sync with behavior changes, and update this file when architecture or conventions change.
-11. **Style:** run `gofmt`. Match existing patterns (closures registered in `main()`, explicit per-day `switch`) rather than refactoring broadly as a side effect of a feature change.
+11. **No AI attribution.** Never attribute commits, pull requests, issues, comments, code or docs to an AI, LLM, coding assistant or its vendor. No `Co-Authored-By` or similar trailers, no "Generated with" footers, no session links, no model or tool names. See `.agents/skills/no-ai-attribution`.
+12. **Style:** run `gofmt`. Match existing patterns (closures registered in `main()`, explicit per-day `switch`) rather than refactoring broadly as a side effect of a feature change.
 
 ## Known quirks
 
@@ -123,4 +124,5 @@ Task playbooks in `.agents/skills/`:
 - `add-setting`: add a new user setting end to end (struct, defaults, migration, settings page, JS payload, translations, tests).
 - `add-api-endpoint`: add a JSON API route that follows the locking, persistence and validation conventions.
 - `add-ui-text`: add or change user-visible text with Danish and English translations.
+- `no-ai-attribution`: keep commits, PRs, comments and docs free of AI/LLM attribution.
 - `verify-change`: the checks to run before calling a change done.

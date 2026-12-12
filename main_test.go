@@ -687,3 +687,26 @@ func TestSettingsMigration(t *testing.T) {
 		t.Errorf("Expected mobile layout to migrate/fallback to 'vertical', got '%s'", currentState.Settings.MobileLayout)
 	}
 }
+
+func TestSavePlanAtomicCleansUpTempFileOnFailure(t *testing.T) {
+	// savePlanAtomic creates its temp file in the working directory.
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+
+	oldPath := planPath
+	// Parent directory does not exist, so both the rename and the direct-write fallback fail.
+	planPath = filepath.Join(t.TempDir(), "missing", "plan.json")
+	defer func() { planPath = oldPath }()
+
+	if err := savePlanAtomic(); err == nil {
+		t.Fatal("Expected savePlanAtomic to fail when the plan directory does not exist")
+	}
+
+	leftovers, err := filepath.Glob(filepath.Join(workDir, "plan.*.json"))
+	if err != nil {
+		t.Fatalf("Glob failed: %v", err)
+	}
+	if len(leftovers) != 0 {
+		t.Errorf("Expected temp file to be removed after failed save, found %v", leftovers)
+	}
+}

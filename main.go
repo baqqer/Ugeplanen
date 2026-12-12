@@ -376,11 +376,10 @@ func savePlanAtomic() error {
 		return err
 	}
 	tmpName := tmpFile.Name()
-	defer func() {
-		if err != nil {
-			os.Remove(tmpName)
-		}
-	}()
+	// Always remove the temp file on exit. After a successful rename it no
+	// longer exists under this name, so this is a no-op; on every failure
+	// path (including a failed direct-write fallback) it cleans up.
+	defer os.Remove(tmpName)
 
 	if _, err = tmpFile.Write(data); err != nil {
 		tmpFile.Close()
@@ -406,8 +405,6 @@ func savePlanAtomic() error {
 			return fmt.Errorf("direct write fallback write failed: %v (original rename error: %v)", errWrite, renameErr)
 		}
 
-		// Remove the temp file now that we succeeded via fallback
-		_ = os.Remove(tmpName)
 		return nil
 	}
 	return nil

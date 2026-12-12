@@ -55,7 +55,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 - `AppState` = `Settings`, `WeekPlan`, `NextWeekPlan`, `TemplatePlan`, `LastWeekNum`.
 - `WeekPlan` has seven fixed `Day` fields (`Monday`…`Sunday`). Days are addressed by lowercase keys (`"monday"`…). `WeekPlan.Days()` gives ordered iteration; handlers map a key to a `*Day` with a `switch`.
 - `loadPlan()` reads the file, or creates and saves defaults if it is missing/empty, then **repairs/migrates** older data (empty strings, missing day names, missing `next_week_plan`).
-- `savePlanAtomic()` marshals under `RLock`, writes a temp file and `os.Rename`s it over `planPath`; if the rename fails (e.g. `device or resource busy` from a Docker single-file bind mount) it falls back to truncate-and-write. Keep this fallback.
+- `savePlanAtomic()` marshals under `RLock`, writes a temp file in `planPath`'s directory and `os.Rename`s it over `planPath`; if the temp file can't be created or the rename fails (e.g. `device or resource busy` from a Docker single-file bind mount) it falls back to truncate-and-write (`writePlanDirect`). Keep this fallback.
 - Locking pattern used everywhere: `stateMu.Lock()` → mutate → `stateMu.Unlock()` → `savePlanAtomic()`. `savePlanAtomic` takes `RLock` itself, so **never call it while holding `stateMu`** (it will deadlock).
 
 ### Week logic
@@ -108,7 +108,6 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 ## Known quirks
 
 - Templates and static files are read from the working directory at request time. Run the binary from the directory that contains `templates/` and `static/`.
-- `savePlanAtomic()` creates its temp file in `.` (the CWD), not next to `PLAN_PATH`. If they are on different filesystems the rename fails and the direct-write fallback is used.
 - `main_test.go` is not currently `gofmt`-clean.
 
 ## Releases

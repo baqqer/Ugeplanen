@@ -689,24 +689,53 @@ func TestSettingsMigration(t *testing.T) {
 }
 
 func TestSavePlanAtomicCleansUpTempFileOnFailure(t *testing.T) {
-	// savePlanAtomic creates its temp file in the working directory.
-	workDir := t.TempDir()
-	t.Chdir(workDir)
+	dir := t.TempDir()
+
+	// Make planPath a non-empty directory: the temp file can be created next
+	// to it, but both the rename and the direct-write fallback fail.
+	blocker := filepath.Join(dir, "plan.json")
+	if err := os.MkdirAll(filepath.Join(blocker, "child"), 0755); err != nil {
+		t.Fatalf("Failed to create blocking directory: %v", err)
+	}
 
 	oldPath := planPath
-	// Parent directory does not exist, so both the rename and the direct-write fallback fail.
-	planPath = filepath.Join(t.TempDir(), "missing", "plan.json")
+	planPath = blocker
 	defer func() { planPath = oldPath }()
 
 	if err := savePlanAtomic(); err == nil {
-		t.Fatal("Expected savePlanAtomic to fail when the plan directory does not exist")
+		t.Fatal("Expected savePlanAtomic to fail when plan.json is a directory")
 	}
 
-	leftovers, err := filepath.Glob(filepath.Join(workDir, "plan.*.json"))
+	leftovers, err := filepath.Glob(filepath.Join(dir, "plan.*.json"))
 	if err != nil {
 		t.Fatalf("Glob failed: %v", err)
 	}
 	if len(leftovers) != 0 {
 		t.Errorf("Expected temp file to be removed after failed save, found %v", leftovers)
+	}
+}
+
+func TestSavePlanAtomicWritesNextToPlanPath(t *testing.T) {
+	// Run from a working directory that is separate from the plan directory.
+	workDir := t.TempDir()
+	t.Chdir(workDir)
+
+	planDir := t.TempDir()
+	oldPath := planPath
+	planPath = filepath.Join(planDir, "plan.json")
+	defer func() { planPath = oldPath }()
+
+	if err := savePlanAtomic(); err != nil {
+		t.Fatalf("savePlanAtomic failed: %v", err)
+	}
+	if _, err := os.Stat(planPath); err != nil {
+		t.Fatalf("Expected plan file at %s: %v", planPath, err)
+	}
+
+	for _, d := range []string{workDir, planDir} {
+		leftovers, _ := filepath.Glob(filepath.Join(d, "plan.*.json"))
+		if len(leftovers) != 0 {
+			t.Errorf("Expected no temp files in %s, found %v", d, leftovers)
+		}
 	}
 }

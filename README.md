@@ -81,55 +81,87 @@ You can then copy and run the `ugeplanen` binary on your target machine.
 
 ## Running with Docker or Podman
 
-The application can be packaged into a lightweight OCI-compliant container image using the provided multi-stage `Dockerfile`.
+A prebuilt multi-arch image (`linux/amd64`, `linux/arm64` and `linux/arm/v7`) is published to the GitHub Container Registry on every release:
 
-### Building the Image
-
-To build the image locally, navigate to the project root directory:
-
-**Using Docker:**
-```bash
-docker build -t ugeplanen .
+```text
+ghcr.io/baqqer/ugeplanen
 ```
 
-**Using Podman:**
+| Tag | Points to |
+| --- | --- |
+| `latest` | The newest stable release |
+| `0.0.1` | An exact release (`vX.Y.Z` tag without the `v`) |
+| `0.0` | The newest patch release of a minor version |
+
+The image is public, so no login is needed. The server listens on port `9000` inside the container and keeps all its data in `/app/plan.json`.
+
+### 1. Create the data file
+
+Everything Ugeplanen stores lives in `plan.json`, so mount it from the host to keep your plans and settings across restarts and updates. Create an empty file first. Ugeplanen fills it with a default plan on first start:
+
 ```bash
-podman build -t ugeplanen .
-```
-
-### Running the Container with Persistent Storage
-
-Because Ugeplanen is stateless outside of `plan.json`, you must mount the data file to the host system to ensure your plans and settings survive container updates or restarts.
-
-#### Setup Data File
-First, create an empty `plan.json` on your host if it does not already exist:
-```bash
+mkdir -p ~/ugeplanen && cd ~/ugeplanen
 touch plan.json
 ```
 
-> **Crucial Requirement:** You **must** physically create this empty `plan.json` file on your host machine (e.g., using `touch plan.json`) *before* executing the `docker run` command. If the file does not exist on the host, your container engine (Docker/Podman) will either fail to start with a `no such file or directory` statfs error, or it will mistakenly create `plan.json` as a *directory* on the host, which prevents the container from starting or reading the file.
+> **Important:** The file must exist on the host *before* you start the container. Otherwise Docker or Podman either refuses to start or creates `plan.json` as a *directory*, and Ugeplanen can't use it.
 
-#### Running the Container
+### 2. Start the container
+
+The container runs as a non-root user, so it must run with your own user ID to be allowed to write the `plan.json` you just created. Without this the container stops right away with `permission denied`.
 
 **Using Docker:**
 ```bash
 docker run -d \
   --name ugeplanen \
+  --user "$(id -u):$(id -g)" \
   -p 9000:9000 \
-  -v $(pwd)/plan.json:/app/plan.json \
+  -v "$(pwd)/plan.json:/app/plan.json" \
   --restart unless-stopped \
-  ugeplanen
+  ghcr.io/baqqer/ugeplanen:latest
 ```
 
-**Using Podman:**
-On systems with SELinux (like Fedora, CentOS, or RHEL), append the `:Z` flag to your volume mount to label the file correctly for container write access:
+**Using Podman (rootless):**
 ```bash
 podman run -d \
   --name ugeplanen \
+  --userns=keep-id \
   -p 9000:9000 \
-  -v $(pwd)/plan.json:/app/plan.json:Z \
-  --restart unless-stopped \
-  ugeplanen
+  -v "$(pwd)/plan.json:/app/plan.json:Z" \
+  --restart always \
+  ghcr.io/baqqer/ugeplanen:latest
+```
+
+* `--userns=keep-id` maps your host user into the container and runs Ugeplanen as you, so it can write `plan.json`. If you run Podman as root, use `--user "$(id -u):$(id -g)"` instead, as with Docker.
+* `:Z` relabels the file for SELinux (Fedora, CentOS, RHEL). It is harmless on systems without SELinux.
+* Podman has no always-running daemon, so to start Ugeplanen again after a reboot, enable Podman's restart service once with `systemctl --user enable podman-restart.service`. It starts every container that has `--restart always`. A [Quadlet](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html) `.container` file is the alternative if you prefer managing it as a systemd service.
+
+Then open `http://localhost:9000`, or `http://<host-ip>:9000` from other devices on your network. Use `-p 8080:9000` to serve it on another host port.
+
+### Checking logs
+
+```bash
+docker logs -f ugeplanen    # or: podman logs -f ugeplanen
+```
+
+### Updating to a new release
+
+Pull the new image, then remove and recreate the container with the same `run` command as above. Your data stays in `plan.json` on the host.
+
+```bash
+docker pull ghcr.io/baqqer/ugeplanen:latest
+docker rm -f ugeplanen
+# run the same "docker run" command as above
+```
+
+With Podman, use the same commands with `podman` in place of `docker`. Pin a version tag such as `ghcr.io/baqqer/ugeplanen:0.0.1` instead of `latest` if you want to choose when to upgrade.
+
+### Building the image yourself
+
+To build the image from source instead, run this in the project root and use `ugeplanen` in place of `ghcr.io/baqqer/ugeplanen:latest` in the commands above:
+
+```bash
+docker build -t ugeplanen .    # or: podman build -t ugeplanen .
 ```
 
 ## Data Schema

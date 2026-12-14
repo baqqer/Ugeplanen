@@ -66,23 +66,44 @@ document.addEventListener('DOMContentLoaded', () => {
   fitHeader();
   window.addEventListener('resize', fitHeader);
 
-  // Motivational message: a new one every 5 minutes.
+  // Motivational message: cycles to the next one every 15 minutes while the
+  // page stays open. The messages come in a shuffled order, and every one is
+  // shown once before any repeats. A tablet that slept or a background tab
+  // (where timers are throttled) catches up as soon as it is checked again.
+  const MOTIVATION_EVERY = 15 * 60 * 1000;
   const motivation = document.querySelector('header .motivation');
   if (motivation) {
     const text = motivation.querySelector('.motivation-text');
     let messages = [];
     try { messages = JSON.parse(motivation.dataset.messages || '[]'); } catch (e) { messages = []; }
     if (messages.length > 1) {
-      setInterval(() => {
-        let next = text.textContent;
-        while (next === text.textContent) next = messages[Math.floor(Math.random() * messages.length)];
+      let queue = [];
+      const nextMessage = () => {
+        if (queue.length === 0) {
+          queue = messages.filter(m => m !== text.textContent);
+          for (let i = queue.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [queue[i], queue[j]] = [queue[j], queue[i]];
+          }
+        }
+        return queue.shift();
+      };
+      let lastChange = Date.now();
+      const maybeChange = () => {
+        if (Date.now() - lastChange < MOTIVATION_EVERY) return;
+        lastChange = Date.now();
+        const next = nextMessage();
         motivation.classList.add('is-changing');
         setTimeout(() => {
           text.textContent = next;
           fitHeader();
           motivation.classList.remove('is-changing');
         }, 400);
-      }, 5 * 60 * 1000);
+      };
+      setInterval(maybeChange, 30 * 1000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') maybeChange();
+      });
     }
   }
 

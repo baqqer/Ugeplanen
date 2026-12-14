@@ -27,6 +27,9 @@ try {
   process.exit(2);
 }
 
+// iPadOS 13+ Safari's default ("Request Desktop Website") user agent.
+const IPADOS_DESKTOP_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+
 // ---------------------------------------------------------------- options --
 const args = process.argv.slice(2);
 const opt = {
@@ -118,6 +121,7 @@ async function checkPage(page, where, { kind, vpName, language, isDashboard, tou
     const controls = document.querySelector('.controls');
     return {
       isMobileClass: document.body.classList.contains('is-mobile'),
+      isTabletClass: document.body.classList.contains('is-tablet'),
       controlsDirection: controls ? getComputedStyle(controls).flexDirection : null,
       overflowX: doc.scrollWidth - doc.clientWidth,
       overflowCulprit: (() => {
@@ -150,7 +154,18 @@ async function checkPage(page, where, { kind, vpName, language, isDashboard, tou
     };
   }, MIN_TOUCH_TARGET);
 
-  if (kind !== 'desktop') notes.push(`${vpName}: body.is-mobile ${result.isMobileClass ? 'set' : 'not set'}`);
+  const deviceClass = result.isMobileClass ? 'is-mobile' : result.isTabletClass ? 'is-tablet' : 'none';
+  notes.push(`${vpName}: device class ${deviceClass}`);
+  if (kind === 'tablet') {
+    if (result.isMobileClass) issue(where, 'body.is-mobile (phone layout) was set on a tablet');
+    if (!result.isTabletClass) issue(where, 'body.is-tablet was not set on a tablet');
+    if (result.controlsDirection && result.controlsDirection !== 'row') {
+      issue(where, `.controls flex-direction is "${result.controlsDirection}" on a tablet, expected "row"`);
+    }
+  }
+  if (kind === 'desktop' && (result.isMobileClass || result.isTabletClass)) {
+    issue(where, `body.${deviceClass} was set on desktop`);
+  }
   if (kind === 'phone') {
     if (!result.isMobileClass) issue(where, 'body.is-mobile was not set on a phone');
     if (result.controlsDirection && result.controlsDirection !== 'column') {
@@ -187,6 +202,8 @@ async function runMatrix(browser) {
     { name: 'tablet-landscape', context: { ...devices['iPad (gen 7) landscape'] }, kind: 'tablet' },
     { name: 'tablet-portrait', context: { ...devices['iPad (gen 7)'] }, kind: 'tablet' },
     { name: 'android-tablet', context: { ...devices['Galaxy Tab S4'] }, kind: 'tablet' },
+    // iPadOS 13+ Safari sends a desktop Mac user agent; it must still count as a tablet.
+    { name: 'ipados-desktop-ua', context: { ...devices['iPad (gen 7) landscape'], userAgent: IPADOS_DESKTOP_UA }, kind: 'tablet' },
     { name: 'phone', context: { ...devices['iPhone 13'] }, kind: 'phone' },
     { name: 'desktop', context: { viewport: { width: 1366, height: 900 } }, kind: 'desktop' },
   ];

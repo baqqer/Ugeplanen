@@ -1,18 +1,32 @@
 document.addEventListener('DOMContentLoaded', () => {
-  // Automatic mobile device detection
-  const detectMobile = () => {
-    const userAgent = navigator.userAgent || navigator.vendor || window.opera;
-    if (/android|iphone|ipad|ipod|blackberry|iemobile|opera mini|mobile/i.test(userAgent.toLowerCase())) {
-      return true;
+  // Automatic device detection: phones get body.is-mobile, tablets get body.is-tablet.
+  // Tablets are the primary target and must not get the phone layout.
+  const detectDevice = () => {
+    const ua = (navigator.userAgent || navigator.vendor || window.opera || '').toLowerCase();
+    const touchPoints = navigator.maxTouchPoints || 0;
+    const hasTouch = touchPoints > 0 || 'ontouchstart' in window;
+    // Shortest physical screen side in CSS pixels, so the result doesn't change with orientation.
+    const shortSide = Math.min(window.screen.width, window.screen.height);
+
+    if (/iphone|ipod|windows phone|iemobile|blackberry|opera mini/.test(ua)) return 'phone';
+    if (/ipad|tablet|playbook|silk|kindle/.test(ua)) return 'tablet';
+    // iPadOS 13+ Safari reports a desktop Mac user agent, but Macs have no touch screen.
+    if (/macintosh/.test(ua) && touchPoints > 1) return 'tablet';
+    // Android phones include "Mobile" in the user agent, Android tablets don't.
+    if (/android/.test(ua)) return /mobile/.test(ua) ? 'phone' : 'tablet';
+    if (/mobile/.test(ua)) return 'phone';
+    // Unknown touch devices: decide by screen size. Touch laptops have a fine pointer and stay desktop.
+    if (hasTouch && window.matchMedia('(pointer: coarse)').matches) {
+      return shortSide < 600 ? 'phone' : 'tablet';
     }
-    if (window.matchMedia("(max-width: 768px)").matches && ('ontouchstart' in window || navigator.maxTouchPoints > 0)) {
-      return true;
-    }
-    return false;
+    return 'desktop';
   };
 
-  if (detectMobile()) {
+  const deviceType = detectDevice();
+  if (deviceType === 'phone') {
     document.body.classList.add('is-mobile');
+  } else if (deviceType === 'tablet') {
+    document.body.classList.add('is-tablet');
   }
 
   // Initialize Toast Helper

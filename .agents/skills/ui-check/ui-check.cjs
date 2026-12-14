@@ -142,7 +142,7 @@ async function checkPage(page, where, { kind, vpName, language, isDashboard, tou
       smallTargets: (() => {
         // Visible interactive elements smaller than the minimum tap size.
         // Checkboxes and radios are measured by their label, which is what gets tapped.
-        const sel = 'a.btn, button, input:not([type=checkbox]):not([type=radio]), select, label.checkbox-container, label.quick-add-kind-option';
+        const sel = 'a.btn, button, input:not([type=checkbox]):not([type=radio]), select, label.checkbox-container, label.quick-add-kind-option, label.quick-add-color';
         const small = [];
         for (const el of document.querySelectorAll(sel)) {
           const r = el.getBoundingClientRect();
@@ -328,9 +328,14 @@ async function runInteractions(browser, planPath) {
     if (placeholder !== 'Tilføj opgave til denne dag') throw new Error(`unexpected ad-hoc placeholder: ${placeholder}`);
     await card.locator('.quick-add-time').fill('12:00');
     await card.locator('.quick-add-title').fill('ui-check ad-hoc');
+    await card.locator('.quick-add-color:has(input[value=red])').click();
     await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), card.locator('.btn-quick-add').click()]);
     const t = readPlan(planPath).next_week_plan.tuesday.tasks.find((x) => x.title === 'ui-check ad-hoc');
     if (!t || !t.adhoc) throw new Error('ad-hoc task not saved in plan.json');
+    if (t.color !== 'red') throw new Error(`chosen color not saved (got ${t.color})`);
+    if (!(await page.locator('#day-next-tuesday .adhoc-task-item.color-red', { hasText: 'ui-check ad-hoc' }).count())) {
+      throw new Error('ad-hoc task not shown in red after reload');
+    }
     if (!(await page.locator('#day-next-tuesday .adhoc-task-item', { hasText: 'ui-check ad-hoc' }).count())) {
       throw new Error('ad-hoc task not shown after reload');
     }

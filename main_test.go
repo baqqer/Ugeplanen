@@ -872,14 +872,14 @@ func TestAddQuickTask(t *testing.T) {
 	stateMu.Unlock()
 
 	// Ad-hoc: only that day of the chosen week.
-	if _, ok := addQuickTask("tuesday", "", "Ad-hoc", "next", false); !ok {
+	if _, ok := addQuickTask("tuesday", "", "Ad-hoc", "red", "next", false); !ok {
 		t.Fatal("expected ad-hoc add to succeed")
 	}
 	// Recurring: the template and both weeks, as a template task.
-	if _, ok := addQuickTask("tuesday", "08:00", "Recurring", "current", true); !ok {
+	if _, ok := addQuickTask("tuesday", "08:00", "Recurring", "blue", "current", true); !ok {
 		t.Fatal("expected recurring add to succeed")
 	}
-	if _, ok := addQuickTask("someday", "", "Nope", "current", true); ok {
+	if _, ok := addQuickTask("someday", "", "Nope", "default", "current", true); ok {
 		t.Error("expected an unknown day to be rejected")
 	}
 
@@ -914,6 +914,9 @@ func TestAddQuickTask(t *testing.T) {
 		}
 		for _, task := range d.Tasks {
 			if task.Title == "Recurring" {
+				if task.Color != "blue" {
+					t.Errorf("expected color blue in %s, got %q", name, task.Color)
+				}
 				if task.Time != "08:00" {
 					t.Errorf("expected time 08:00 in %s, got %q", name, task.Time)
 				}
@@ -941,8 +944,8 @@ func TestDashboardQuickAddForm(t *testing.T) {
 		lang string
 		want []string
 	}{
-		{"da", []string{"Tilføj opgave hver mandag", "Hver mandag", "Tilføj opgave til denne dag", "Kun denne dag", "Tid (valgfri)", ">Annuller<", `aria-label="Fjern tid"`, `data-invalid-msg="Ugyldigt tidspunkt`}},
-		{"en", []string{"Add task every Monday", "Every Monday", "Add task for this day", "Only this day", "Time (optional)", ">Cancel<", `aria-label="Remove time"`, `data-invalid-msg="Invalid time`}},
+		{"da", []string{"Tilføj opgave hver mandag", "Hver mandag", "Tilføj opgave til denne dag", "Kun denne dag", "Tid (valgfri)", ">Annuller<", `aria-label="Fjern tid"`, `data-invalid-msg="Ugyldigt tidspunkt`, `aria-label="Rød"`, `class="swatch swatch-purple"`}},
+		{"en", []string{"Add task every Monday", "Every Monday", "Add task for this day", "Only this day", "Time (optional)", ">Cancel<", `aria-label="Remove time"`, `data-invalid-msg="Invalid time`, `aria-label="Red"`, `class="swatch swatch-purple"`}},
 	} {
 		td := TemplateData{
 			Language:   tc.lang,
@@ -990,6 +993,14 @@ func TestNormalizeTime(t *testing.T) {
 		got, ok := normalizeTime(tc.in)
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("normalizeTime(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestNormalizeColor(t *testing.T) {
+	for in, want := range map[string]string{"": "default", "red": "red", "purple": "purple", "pink": "default", "RED": "default", "default": "default"} {
+		if got := normalizeColor(in); got != want {
+			t.Errorf("normalizeColor(%q) = %q, want %q", in, got, want)
 		}
 	}
 }

@@ -660,6 +660,58 @@ body.is-mobile .mobile-vertical .task-details {
   outline-offset: 2px;
 }
 
+/* Color: a row of round swatches; "default" is a plain outlined circle */
+.quick-add-colors {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1 1 100%;
+  gap: 0.25rem;
+}
+
+.quick-add-color {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+}
+
+.quick-add-color input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.quick-add-color .swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  box-shadow: 0 0 0 1px var(--border);
+  transition: var(--transition);
+}
+
+.swatch-default { background-color: var(--bg-card); }
+.swatch-red { background-color: var(--color-red); }
+.swatch-green { background-color: var(--color-green); }
+.swatch-blue { background-color: var(--color-blue); }
+.swatch-yellow { background-color: var(--color-yellow); }
+.swatch-purple { background-color: var(--color-purple); }
+
+.quick-add-color input:checked + .swatch {
+  border-color: var(--bg-card);
+  box-shadow: 0 0 0 2px var(--text-primary);
+}
+
+.quick-add-color input:focus-visible + .swatch {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
 /* Time: the field, and a red cross that clears it once a time is set */
 .quick-add-time-field {
   position: relative;
@@ -1179,6 +1231,16 @@ body.touch-friendly {
   height: 40px;
 }
 
+.touch-friendly .quick-add-color {
+  width: 40px;
+  height: 40px;
+}
+
+.touch-friendly .quick-add-color .swatch {
+  width: 30px;
+  height: 30px;
+}
+
 .touch-friendly .quick-add-task-form input[type="time"] {
   min-height: 44px;
 }
@@ -1273,6 +1335,18 @@ body.touch-friendly .task-item:active {
 }
 
 @container (max-width: 130px) {
+  /* Two swatches per row. In touch mode each is a little under 40px wide
+     here (about 35px), but 40px tall, so six colors take three short rows. */
+  .quick-add-colors {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0;
+  }
+
+  .quick-add-colors .quick-add-color {
+    width: auto;
+  }
+
   /* No room beside the time: the red cross gets its own row */
   .quick-add-time-field {
     flex-wrap: wrap;

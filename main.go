@@ -726,6 +726,9 @@ type TemplateData struct {
 	Weeks          []WeekRenderData
 }
 
+// TaskColors lists the task colors for templates, in the order they are offered.
+func (TemplateData) TaskColors() []string { return taskColors }
+
 func getTemplateData() TemplateData {
 	stateMu.RLock()
 	defer stateMu.RUnlock()
@@ -855,11 +858,24 @@ func normalizeTime(s string) (string, bool) {
 	return fmt.Sprintf("%02d:%02d", h, min), true
 }
 
+// taskColors are the task colors the UI offers ("default" is no color).
+var taskColors = []string{"default", "red", "green", "blue", "yellow", "purple"}
+
+// normalizeColor returns color if it is one of taskColors, and "default" otherwise.
+func normalizeColor(color string) string {
+	for _, c := range taskColors {
+		if color == c {
+			return c
+		}
+	}
+	return "default"
+}
+
 // addQuickTask adds a task from the dashboard's quick-add form. An ad-hoc task
-// goes on that day of this week or next week (weekTarget). A recurring task goes
+// (with the given color) goes on that day of this week or next week (weekTarget). A recurring task goes
 // on that weekday in the template, this week and next week. It returns false
 // for an unknown day. It takes stateMu itself; the caller saves the plan.
-func addQuickTask(dayKey, timeStr, title, weekTarget string, recurring bool) (Task, bool) {
+func addQuickTask(dayKey, timeStr, title, color, weekTarget string, recurring bool) (Task, bool) {
 	stateMu.Lock()
 	defer stateMu.Unlock()
 
@@ -888,7 +904,7 @@ func addQuickTask(dayKey, timeStr, title, weekTarget string, recurring bool) (Ta
 			Time:  timeStr,
 			Title: title,
 			Done:  false,
-			Color: "default",
+			Color: color,
 			AdHoc: !recurring,
 		}
 		day.Tasks = append(day.Tasks, newTask)
@@ -1160,6 +1176,7 @@ func main() {
 			Title      string `json:"title"`
 			WeekTarget string `json:"week_target"` // "current" or "next"
 			Recurring  bool   `json:"recurring"`
+			Color      string `json:"color"`
 		}
 
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1179,7 +1196,7 @@ func main() {
 			return
 		}
 
-		newTask, added := addQuickTask(req.Day, timeStr, req.Title, req.WeekTarget, req.Recurring)
+		newTask, added := addQuickTask(req.Day, timeStr, req.Title, normalizeColor(req.Color), req.WeekTarget, req.Recurring)
 		if !added {
 			http.Error(w, "Invalid day", http.StatusBadRequest)
 			return

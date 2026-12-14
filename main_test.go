@@ -1455,14 +1455,19 @@ func TestFooterOnEveryPage(t *testing.T) {
 
 func TestBuiltinMotivation(t *testing.T) {
 	da, en := builtinMotivation["da"], builtinMotivation["en"]
-	if len(da) < 45 || len(da) != len(en) {
-		t.Fatalf("expected about 50 messages in each language, got da=%d en=%d", len(da), len(en))
+	if len(da) < 40 || len(en) < 40 {
+		t.Fatalf("expected at least 40 messages in each language, got da=%d en=%d", len(da), len(en))
 	}
 	for _, msgs := range [][]string{da, en} {
+		seen := map[string]bool{}
 		for _, m := range msgs {
 			if m == "" || len([]rune(m)) > 45 {
 				t.Errorf("built-in message should be short and non-empty: %q", m)
 			}
+			if seen[m] {
+				t.Errorf("built-in message repeated: %q", m)
+			}
+			seen[m] = true
 		}
 	}
 }

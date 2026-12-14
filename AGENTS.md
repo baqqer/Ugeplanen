@@ -89,7 +89,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 - Every page gets `TemplateData` from `getTemplateData()`: `.Language`, `.State`, `.Trans` (UI strings for the active language), `.Weeks`, `.CurrentDay`, `.CurrentWeekNum`, `.DayKeys`.
 - Template funcs: `getDayName`, `getDayIndex`, `getDayDate`.
 - UI strings live in the `translations` map in `main.go` and are used as `{{ index .Trans "key" }}`. Strings JS needs are passed through `data-*` attributes (e.g. `data-success-msg`).
-- `app.js` adds `body.is-mobile` from user-agent/touch detection. Templates add `touch-friendly` and `row-tap-toggle` body classes from settings. CSS changes behavior based on these classes.
+- `app.js` detects the device from the user agent, touch support and screen size: phones get `body.is-mobile`, tablets get `body.is-tablet` (never `is-mobile`), desktop gets neither. Tablets use the desktop/tablet layout setting at every width. Templates add `touch-friendly` and `row-tap-toggle` body classes from settings. CSS changes behavior based on these classes.
 
 ## Rules and conventions
 
@@ -99,7 +99,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 4. **Persistence:** always go through `savePlanAtomic()` and follow the locking pattern above. Do not remove the bind-mount fallback.
 5. **Logging:** all traffic goes through `loggingMiddleware`. Keep the log format, with latency as `%.3fms`.
 6. **Networking:** the server listens on `0.0.0.0:9000` for LAN use. Do not add public-internet features (auth, TLS, remote APIs) unless explicitly asked. Document anything network-facing as LAN-only.
-7. **Tablet first, phone-friendly:** design and check UI on tablets first (portrait and landscape, touch input), then make sure it works well on phones, then check desktop. Tap targets should be at least 40px in touch-friendly mode, and no page may scroll horizontally. On phones, header `.controls` buttons must stack vertically at full width. Touch-friendly mode enlarges targets and hides task checkboxes in favor of full-row tapping. Check new UI under `is-mobile`, `touch-friendly` and `row-tap-toggle`, in both light and dark mode (the `ui-check` skill does all of this).
+7. **Tablet first, phone-friendly:** design and check UI on tablets first (portrait and landscape, touch input), then make sure it works well on phones, then check desktop. Tap targets should be at least 40px in touch-friendly mode, and no page may scroll horizontally. On phones, header `.controls` buttons must stack vertically at full width. Touch-friendly mode enlarges targets and hides task checkboxes in favor of full-row tapping. Check new UI under `is-tablet`, `is-mobile`, `touch-friendly` and `row-tap-toggle`, in both light and dark mode (the `ui-check` skill does all of this).
 8. **Docker docs:** when documenting single-file bind mounts, say that `plan.json` must exist on the host first (`touch plan.json`) and be writable by the container's non-root user (`chmod 666 plan.json` or `-u $(id -u):$(id -g)`). Mention the `PLAN_PATH` + directory-mount alternative.
 9. **Tests:** add or update tests in `main_test.go` for behavior changes, especially persistence, migration, week transitions and template output. Template tests render the real files in `templates/`.
 10. **Docs:** keep `README.md` (features, schema, run instructions) in sync with behavior changes, and update this file when architecture or conventions change.

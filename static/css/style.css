@@ -932,3 +932,50 @@ body.is-mobile .controls .btn {
   min-height: 40px !important;
   box-sizing: border-box !important;
 }
+
+/* --- AUTOMATIC TABLET LAYOUT --- */
+/* Tablets (body.is-tablet, set by app.js) keep the header on one row and use the
+   desktop/tablet layout setting at every width, in portrait and landscape. */
+body.is-tablet header {
+  flex-direction: row;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.25rem;
+}
+
+body.is-tablet header h1 {
+  font-size: 1.75rem;
+}
+
+body.is-tablet .controls {
+  flex-direction: row;
+  align-items: center;
+  width: auto;
+}
+
+body.is-tablet .controls .btn {
+  width: auto;
+  min-height: 44px;
+  padding: 0.625rem 1.25rem;
+  font-size: 0.9rem;
+}
+
+body.is-tablet .week-grid,
+body.is-tablet .week-grid.mobile-horizontal,
+body.is-tablet .week-grid.mobile-vertical {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 1rem;
+  overflow-x: visible;
+  padding-bottom: 0;
+}
+
+body.is-tablet .week-grid.desktop-vertical {
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+}
+
+body.is-tablet .week-grid.mobile-horizontal .day-card {
+  min-width: 0;
+}

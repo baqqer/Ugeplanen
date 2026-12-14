@@ -14,7 +14,7 @@ Ugeplanen is a lightweight, self-contained weekly calendar and task planner desi
 * **On-the-fly Localization**: Full English and Danish translations are supported. Language preference is saved in the user settings and dynamically updates the interface on reload.
 * **Tablet-First Design**: Optimized for tablets (such as a wall-mounted or kitchen tablet) in portrait and landscape, and built to work well on phones too. Desktop browsers are supported.
 * **Mobile Touch Support**: Customizable options for Touch-Friendly Mode (enlarging buttons and inputs, removing task radio/checkbox buttons for seamless full-row tapping) and Row-Tap Toggle (allowing you to check off tasks by tapping anywhere on their card row).
-* **Automatic Mobile Layout**: Automatically detects when accessed by mobile devices (via user-agent and touch metrics) and stacks dashboard action buttons vertically for perfect full-width visibility and finger-friendly tap targets.
+* **Automatic Device Layout**: Detects phones and tablets (via user agent, touch support and screen size, including iPads that report a desktop user agent). Phones stack the dashboard action buttons vertically at full width. Tablets keep the header on one row and use the desktop/tablet column layout in both portrait and landscape.
 * **Automatic Weekly Reset**: An optional setting that automatically detects a calendar ISO week transition on render and refreshes the active week with a fresh, uncompleted clone of the master template plan.
 * **Centralized HTTP Access Logging**: Transparent middleware wrapper that intercepts all request traffic (standard pages, API routes, and static assets) and logs structured entries to stdout in real-time. Displays client IP, timestamp, method, request URI, status code, status text, and response latency formatted strictly in milliseconds (`%.3fms`).
 * **Robust Docker Bind-Mount Fallback**: Employs safe, atomic temporary file swaps for database writes. If the atomic swap fails (e.g. `device or resource busy` due to single-file bind mounts in Docker or Podman), the database gracefully falls back to opening, truncating, and writing to `plan.json` directly.
@@ -175,8 +175,7 @@ The entire state is maintained in `plan.json` in the working directory:
 Open bugs and planned improvements. Add an entry when you find a problem you are not fixing right away. Remove it in the change that fixes it. Tablet issues come first because tablets are the primary target.
 
 ### Tablet
-- [ ] **Tablets get the phone layout.** `app.js` adds `body.is-mobile` from the user agent (iPad, Android) or touch with width ≤ 768px, so tablets in both orientations get phone styling, such as full-width stacked header buttons. iPadOS 13+ Safari reports a desktop user agent, so a real iPad in landscape may get the desktop layout instead. Tablets need their own, consistent detection and layout.
-- [ ] **The week grid wraps on tablets.** Days wrap 5+2 in landscape (1080px) and 4+3 in portrait (810px) instead of showing the full week in one row. Long titles wrap into narrow columns.
+- [ ] **The week grid wraps on tablets.** Days wrap 5+2 in landscape (1080px), 4+3 in portrait (810px) and 3+3+1 on a 712px Android tablet instead of showing the full week in one row. Long titles wrap into narrow columns.
 - [ ] **Small tap targets in touch-friendly mode** (under 40px): the dashboard `+` quick-add (32px) and the ad-hoc delete `x` (34px), the settings checkbox labels (about 24px tall), and the template editor Copy, Delete and Add buttons (38px).
 
 ### Phone

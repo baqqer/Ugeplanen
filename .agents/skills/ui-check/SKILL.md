@@ -40,6 +40,7 @@ For each page (`/`, `/settings`, `/templates`) × language (`da`, `en`) × devic
 | `tablet-landscape` | iPad (gen 7) | 1080×810 |
 | `tablet-portrait` | iPad (gen 7) | 810×1080 |
 | `android-tablet` | Galaxy Tab S4 | 712×1138 |
+| `ipados-desktop-ua` | iPad (gen 7) with the iPadOS desktop user agent | 1080×810 |
 | `phone` | iPhone 13 | 390×664 |
 | `desktop` | plain browser | 1366×900 |
 
@@ -49,7 +50,8 @@ Checks:
 - `<html lang>` matches the selected language
 - on phones: `body.is-mobile` is set and the header `.controls` stack vertically (`flex-direction: column`)
 - on tablets and phones in touch-friendly mode: no tap target (buttons, links, inputs, selects, checkbox labels) is smaller than 40px
-- the report's **Notes** section records whether each tablet or phone got `body.is-mobile`
+- on tablets: `body.is-tablet` is set, `body.is-mobile` is not, and the header `.controls` stay in a row; on desktop neither class is set
+- the report's **Notes** section records which device class each device got
 - no horizontal scrolling; if there is any, the element that sticks out is named
 - the dashboard shows task titles literally (HTML escaping works)
 

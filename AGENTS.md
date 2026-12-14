@@ -27,7 +27,7 @@ static/                 # Served as-is under /static/ (no build step)
   css/style.css         #   All styling (CSS variables, light/dark, responsive, touch modes)
   js/app.js             #   All client JS (fetch calls, toggles, mobile detection, editors)
 Dockerfile              # Multi-stage build -> alpine, runs as non-root user `ugeplanen`, port 9000
-.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*)
+.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, sets :latest) / dev-image.yml (main after CI, :dev)
 plan.json               # Runtime database, created on first run, git-ignored
 ```
 

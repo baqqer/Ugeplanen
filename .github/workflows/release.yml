@@ -88,6 +88,10 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: ${{ env.IMAGE }}
+          # Only stable releases (tags without a "-", e.g. v1.2.3) get :latest.
+          # Dev builds from main use :dev (see dev-image.yml).
+          flavor: |
+            latest=false
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}

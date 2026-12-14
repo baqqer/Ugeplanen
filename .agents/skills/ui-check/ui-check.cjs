@@ -294,7 +294,7 @@ async function runInteractions(browser, planPath) {
   await step('quick-add recurring task', async () => {
     const card = page.locator('#day-next-tuesday');
     await card.locator('.btn-toggle-quick-add').click();
-    await card.locator('.quick-add-kind-option:has(input[value=recurring])').click();
+    await card.locator('.quick-add-task-form .quick-add-kind-option:has(input[value=recurring])').click();
     const placeholder = await card.locator('.quick-add-title').getAttribute('placeholder');
     if (placeholder !== 'Tilføj opgave hver tirsdag') throw new Error(`unexpected recurring placeholder: ${placeholder}`);
     await card.locator('.quick-add-title').fill('ui-check recurring');
@@ -306,18 +306,47 @@ async function runInteractions(browser, planPath) {
     }
   });
 
+  await step('edit and delete a task on one day', async () => {
+    const card = page.locator('#day-next-tuesday');
+    await card.locator('.btn-toggle-edit').click();
+    if ((await card.locator('.btn-toggle-edit').getAttribute('aria-pressed')) !== 'true') throw new Error('edit button not pressed');
+    await card.locator('.task-item', { hasText: 'ui-check recurring' }).click();
+    const form = card.locator('.task-edit-form');
+    if (!(await form.isVisible())) throw new Error('edit form did not open');
+    if ((await form.locator('.task-edit-title').inputValue()) !== 'ui-check recurring') throw new Error('edit form not filled in');
+    if (readPlan(planPath).next_week_plan.tuesday.tasks.find((x) => x.title === 'ui-check recurring').done) {
+      throw new Error('tapping in edit mode ticked the task');
+    }
+    await form.locator('.task-edit-title').fill('ui-check edited');
+    await form.locator('.quick-add-color:has(input[value=purple])').click();
+    await form.locator('.quick-add-time').fill('09:00'); // iPad: native time input
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), form.locator('.btn-task-save').click()]);
+    let plan = readPlan(planPath);
+    const t = plan.next_week_plan.tuesday.tasks.find((x) => x.title === 'ui-check edited');
+    if (!t || t.color !== 'purple' || t.time !== '09:00') throw new Error(`edit not saved: ${JSON.stringify(t)}`);
+    if (!plan.template_plan.tuesday.tasks.some((x) => x.title === 'ui-check recurring')) throw new Error('editing on the dashboard changed the template');
+    if (!plan.week_plan.tuesday.tasks.some((x) => x.title === 'ui-check recurring')) throw new Error('editing next week changed this week');
+
+    await card.locator('.btn-toggle-edit').click();
+    await card.locator('.task-item', { hasText: 'ui-check edited' }).click();
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), card.locator('.task-edit-form .btn-task-delete').click()]);
+    plan = readPlan(planPath);
+    if (plan.next_week_plan.tuesday.tasks.some((x) => x.title === 'ui-check edited')) throw new Error('task not deleted');
+    if (!plan.template_plan.tuesday.tasks.some((x) => x.title === 'ui-check recurring')) throw new Error('deleting on the dashboard changed the template');
+  });
+
   await step('time picker and clear button (iPad)', async () => {
     const card = page.locator('#day-next-tuesday');
     await card.locator('.btn-toggle-quick-add').click();
-    const time = card.locator('.quick-add-time');
+    const time = card.locator('.quick-add-task-form .quick-add-time');
     if ((await time.getAttribute('type')) !== 'time') throw new Error('iPad did not get a native time input');
-    if (!(await card.locator('.quick-add-time-hint').isVisible())) throw new Error('"Tid (valgfri)" hint not shown on the empty time field');
-    if (await card.locator('.btn-clear-time').isVisible()) throw new Error('clear button shown before a time is set');
+    if (!(await card.locator('.quick-add-task-form .quick-add-time-hint').isVisible())) throw new Error('"Tid (valgfri)" hint not shown on the empty time field');
+    if (await card.locator('.quick-add-task-form .btn-clear-time').isVisible()) throw new Error('clear button shown before a time is set');
     await time.fill('07:15');
-    if (!(await card.locator('.btn-clear-time').isVisible())) throw new Error('clear button not shown after setting a time');
-    await card.locator('.btn-clear-time').click();
+    if (!(await card.locator('.quick-add-task-form .btn-clear-time').isVisible())) throw new Error('clear button not shown after setting a time');
+    await card.locator('.quick-add-task-form .btn-clear-time').click();
     if ((await time.inputValue()) !== '') throw new Error('clear button did not remove the time');
-    if (await card.locator('.btn-clear-time').isVisible()) throw new Error('clear button still shown after clearing');
+    if (await card.locator('.quick-add-task-form .btn-clear-time').isVisible()) throw new Error('clear button still shown after clearing');
     await card.locator('.btn-quick-cancel').click();
   });
 
@@ -326,9 +355,9 @@ async function runInteractions(browser, planPath) {
     await card.locator('.btn-toggle-quick-add').click();
     const placeholder = await card.locator('.quick-add-title').getAttribute('placeholder');
     if (placeholder !== 'Tilføj opgave til denne dag') throw new Error(`unexpected ad-hoc placeholder: ${placeholder}`);
-    await card.locator('.quick-add-time').fill('12:00');
+    await card.locator('.quick-add-task-form .quick-add-time').fill('12:00');
     await card.locator('.quick-add-title').fill('ui-check ad-hoc');
-    await card.locator('.quick-add-color:has(input[value=red])').click();
+    await card.locator('.quick-add-task-form .quick-add-color:has(input[value=red])').click();
     await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), card.locator('.btn-quick-add').click()]);
     const t = readPlan(planPath).next_week_plan.tuesday.tasks.find((x) => x.title === 'ui-check ad-hoc');
     if (!t || !t.adhoc) throw new Error('ad-hoc task not saved in plan.json');
@@ -408,23 +437,44 @@ async function runInteractions(browser, planPath) {
     await apage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
     const card = apage.locator('#day-next-wednesday');
     await card.locator('.btn-toggle-quick-add').click();
-    const time = card.locator('.quick-add-time');
+    const time = card.locator('.quick-add-task-form .quick-add-time');
     if ((await time.getAttribute('type')) === 'time') throw new Error('Android got the native time input');
     await card.locator('.quick-add-title').fill('ui-check typed time');
     await time.fill('25:00');
     await card.locator('.btn-quick-add').click();
     await sleep(300);
-    if (!(await card.locator('.quick-add-time-field.is-invalid').count())) throw new Error('invalid time not marked');
+    if (!(await card.locator('.quick-add-task-form .quick-add-time-field.is-invalid').count())) throw new Error('invalid time not marked');
     if (readPlan(planPath).next_week_plan.wednesday.tasks.some((x) => x.title === 'ui-check typed time')) {
       throw new Error('task with an invalid time was saved');
     }
     await time.fill('730');
-    if (!(await card.locator('.btn-clear-time').isVisible())) throw new Error('clear button not shown after typing a time');
+    if (!(await card.locator('.quick-add-task-form .btn-clear-time').isVisible())) throw new Error('clear button not shown after typing a time');
     await Promise.all([apage.waitForNavigation({ waitUntil: 'networkidle' }), card.locator('.btn-quick-add').click()]);
     const t = readPlan(planPath).next_week_plan.wednesday.tasks.find((x) => x.title === 'ui-check typed time');
     if (!t || t.time !== '07:30') throw new Error(`typed time not saved as 07:30 (got ${t && t.time})`);
   });
   await android.close();
+
+  // The phone view shows one day at a time; edit a task there.
+  const phone = await browser.newContext({ ...devices['iPhone 13'] });
+  const ppage = await phone.newPage();
+  watchPage(ppage, whereRef);
+  ppage.on('dialog', (d) => d.accept());
+  await step('edit a task in the phone view', async () => {
+    await ppage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    const today = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][new Date().getDay()];
+    const card = ppage.locator(`#phone-day-current-${today}`);
+    await card.locator('.btn-toggle-edit').click();
+    await card.locator('.task-item', { hasText: 'Morgenmad' }).click();
+    const form = card.locator('.task-edit-form');
+    if (!(await form.isVisible())) throw new Error('edit form did not open in the phone view');
+    await form.locator('.task-edit-title').fill('ui-check phone edit');
+    await Promise.all([ppage.waitForNavigation({ waitUntil: 'networkidle' }), form.locator('.btn-task-save').click()]);
+    const plan = readPlan(planPath);
+    if (!plan.week_plan[today].tasks.some((x) => x.title === 'ui-check phone edit')) throw new Error('phone edit not saved');
+    if (plan.template_plan[today].tasks.some((x) => x.title === 'ui-check phone edit')) throw new Error('this-day-only edit changed the template');
+  });
+  await phone.close();
 }
 
 // ------------------------------------------------------------------- main --

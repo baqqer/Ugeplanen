@@ -457,7 +457,8 @@ body.is-mobile .week-section {
 .day-name {
   font-weight: 700;
   font-size: 0.9375rem;
-  overflow-wrap: anywhere;
+  /* Never split a day name: the edit and + buttons move under it instead */
+  overflow-wrap: normal;
 }
 
 .day-date-label {
@@ -475,6 +476,82 @@ body.is-mobile .week-section {
 
 .day-card.is-today .day-date-label {
   color: rgba(255, 255, 255, 0.85);
+}
+
+/* Edit and add buttons, top right of each day */
+.day-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  margin-left: auto;
+}
+
+/* The edit button: an outlined circle next to the filled + */
+.btn-toggle-edit {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 2px solid var(--primary);
+  border-radius: 50%;
+  background-color: var(--bg-card);
+  color: var(--primary);
+  cursor: pointer;
+  transition: var(--transition);
+}
+
+.btn-toggle-edit:hover,
+.btn-toggle-edit[aria-pressed="true"] {
+  background-color: var(--primary-light);
+}
+
+.btn-toggle-edit:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.day-card.is-today .btn-toggle-edit {
+  border-color: #ffffff;
+  background-color: transparent;
+  color: #ffffff;
+}
+
+.day-card.is-today .btn-toggle-edit:hover,
+.day-card.is-today .btn-toggle-edit[aria-pressed="true"] {
+  background-color: rgba(255, 255, 255, 0.25);
+}
+
+/* Edit mode: tasks show a pencil and open the edit form when tapped */
+.task-edit-hint {
+  display: none;
+  flex-shrink: 0;
+  align-self: center;
+  margin-left: auto;
+  color: var(--primary);
+}
+
+.day-card.is-editing .task-edit-hint {
+  display: inline-flex;
+}
+
+.day-card.is-editing .task-item {
+  cursor: pointer;
+  border-style: dashed;
+  border-left-style: solid;
+}
+
+.day-card.is-editing .btn-delete-adhoc {
+  display: none;
+}
+
+.day-card.is-editing .task-item.is-being-edited {
+  border-style: solid;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 
 /* The add button: a filled circle, so it is easy to spot on every day */
@@ -659,7 +736,8 @@ body.is-mobile .mobile-vertical .task-details {
 
 /* Quick add: how often (only this day / every weekday), then the title, the
    optional time, and Cancel/Add. Everything wraps, so it fits a narrow column */
-.quick-add-task-form {
+.quick-add-task-form,
+.task-edit-form {
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
@@ -667,7 +745,8 @@ body.is-mobile .mobile-vertical .task-details {
   border-top: 1px solid var(--border);
 }
 
-.quick-add-task-form textarea {
+.quick-add-task-form textarea,
+.task-edit-form textarea {
   flex: 1 1 100%;
   min-width: 0;
   min-height: 36px;
@@ -683,7 +762,8 @@ body.is-mobile .mobile-vertical .task-details {
 /* Textareas, not inputs, so the whole hint ("Tilføj opgave hver tirsdag",
    "Tid (valgfri)") wraps instead of being cut off in a narrow column. They grow
    to fit the hint where field-sizing is supported. Enter still adds the task. */
-.quick-add-task-form textarea {
+.quick-add-task-form textarea,
+.task-edit-form textarea {
   resize: none;
   overflow: hidden;
   line-height: 1.3;
@@ -691,12 +771,14 @@ body.is-mobile .mobile-vertical .task-details {
   field-sizing: content;
 }
 
-.quick-add-task-form textarea:focus {
+.quick-add-task-form textarea:focus,
+.task-edit-form textarea:focus {
   outline: none;
   border-color: var(--primary);
 }
 
-.quick-add-task-form textarea::placeholder {
+.quick-add-task-form textarea::placeholder,
+.task-edit-form textarea::placeholder {
   color: var(--text-secondary);
 }
 
@@ -817,7 +899,8 @@ body.is-mobile .mobile-vertical .task-details {
 }
 
 /* Native time input (Apple devices) */
-.quick-add-task-form input[type="time"] {
+.quick-add-task-form input[type="time"],
+.task-edit-form input[type="time"] {
   min-height: 36px;
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--border);
@@ -830,7 +913,8 @@ body.is-mobile .mobile-vertical .task-details {
   appearance: none;
 }
 
-.quick-add-task-form input[type="time"]:focus {
+.quick-add-task-form input[type="time"]:focus,
+.task-edit-form input[type="time"]:focus {
   outline: none;
   border-color: var(--primary);
 }
@@ -1317,7 +1401,8 @@ body.touch-friendly {
   display: none;
 }
 
-.touch-friendly .btn-toggle-quick-add {
+.touch-friendly .btn-toggle-quick-add,
+.touch-friendly .btn-toggle-edit {
   width: 44px;
   height: 44px;
 }
@@ -1337,7 +1422,8 @@ body.touch-friendly {
   height: 30px;
 }
 
-.touch-friendly .quick-add-task-form input[type="time"] {
+.touch-friendly .quick-add-task-form input[type="time"],
+.touch-friendly .task-edit-form input[type="time"] {
   min-height: 44px;
 }
 
@@ -1348,6 +1434,7 @@ body.touch-friendly {
 }
 
 .touch-friendly .quick-add-task-form textarea,
+.touch-friendly .task-edit-form textarea,
 .touch-friendly .quick-add-kind-option span,
 .touch-friendly .quick-add-actions .btn {
   min-height: 44px;
@@ -1457,12 +1544,14 @@ body.touch-friendly .task-item:active {
     flex: 1 1 100%;
   }
 
-  .quick-add-task-form textarea {
+  .quick-add-task-form textarea,
+  .task-edit-form textarea {
     padding-left: 0.375rem;
     padding-right: 0.375rem;
   }
 
-  .quick-add-task-form textarea::placeholder {
+  .quick-add-task-form textarea::placeholder,
+  .task-edit-form textarea::placeholder {
     font-size: 0.875rem;
   }
 

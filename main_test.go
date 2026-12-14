@@ -1061,3 +1061,42 @@ func TestNormalizeColor(t *testing.T) {
 		}
 	}
 }
+
+func TestEditTask(t *testing.T) {
+	stateMu.Lock()
+	currentState = AppState{
+		TemplatePlan: WeekPlan{Monday: Day{Tasks: []Task{{ID: "tpl1", Time: "08:00", Title: "Gym", Color: "default"}}}},
+		WeekPlan: WeekPlan{Monday: Day{Tasks: []Task{
+			{ID: "w1", Time: "08:00", Title: "Gym", Color: "default", Done: true},
+			{ID: "adhoc1", Time: "12:00", Title: "Shop", AdHoc: true},
+		}}},
+		NextWeekPlan: WeekPlan{Monday: Day{Tasks: []Task{{ID: "n1", Time: "08:00", Title: "Gym", Color: "default"}}}},
+	}
+	stateMu.Unlock()
+
+	if !editTask("monday", "current", "w1", false, TaskEdit{Title: "Swim", Time: "13:00", Color: "blue"}) {
+		t.Fatal("expected edit to succeed")
+	}
+	if !editTask("monday", "next", "n1", true, TaskEdit{}) {
+		t.Fatal("expected delete to succeed")
+	}
+	if editTask("monday", "current", "nope", false, TaskEdit{Title: "x"}) || editTask("someday", "current", "w1", true, TaskEdit{}) {
+		t.Error("expected an unknown task or day to be reported")
+	}
+
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+	tasks := currentState.WeekPlan.Monday.Tasks
+	if len(tasks) != 2 || tasks[0].ID != "adhoc1" || tasks[1].ID != "w1" {
+		t.Fatalf("expected the edited task re-sorted after the ad-hoc one, got %+v", tasks)
+	}
+	if got := tasks[1]; got.Title != "Swim" || got.Time != "13:00" || got.Color != "blue" || !got.Done || got.AdHoc {
+		t.Errorf("task not edited as expected (done and kind must be kept): %+v", got)
+	}
+	if len(currentState.NextWeekPlan.Monday.Tasks) != 0 {
+		t.Error("expected next week's task deleted")
+	}
+	if tpl := currentState.TemplatePlan.Monday.Tasks; len(tpl) != 1 || tpl[0].Title != "Gym" {
+		t.Error("editing or deleting on the dashboard must not change the template")
+	}
+}

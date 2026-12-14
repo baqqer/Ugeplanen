@@ -67,7 +67,7 @@ Interactions on the week grid, which only desktop browsers show (phones and tabl
 - save the template editor without changes; the template contents must be unchanged
 - in the template editor, change a task's color with the swatches and add a row with its own color; both are saved
 
-Then, in desktop Chrome: a typed time is checked (`25:00` is refused and nothing is saved, `730` is saved as `07:30`). Then the swipe view: an iPad in landscape shows 5 days side by side, an iPad in portrait 4, an Android tablet 3 and an iPhone 1, out of 8 in all, with that many tabs highlighted, and tapping the last tab brings its day into view; on the iPad a task is ticked off in the swipe view; on an iPhone a task is edited there.
+Then, in desktop Chrome: a typed time is checked (`25:00` is refused and nothing is saved, `730` is saved as `07:30`). Then the swipe view: with short titles, an iPad in landscape shows 5 days side by side, an iPad in portrait 4, an Android tablet 3 and an iPhone 1, out of 8 in all; with the seed's long titles back, fewer days are shown and no title runs past 4 lines (the counts are printed); with that many tabs highlighted, and tapping the last tab brings its day into view; on the iPad a task is ticked off in the swipe view; on an iPhone a task is edited there.
 
 ## What you still have to look at
 

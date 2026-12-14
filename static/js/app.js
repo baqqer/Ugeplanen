@@ -184,8 +184,37 @@ document.addEventListener('DOMContentLoaded', () => {
       track.scrollTo({ left: card.offsetLeft, behavior: smooth ? 'smooth' : 'auto' });
     };
 
+    // CSS picks the most days that fit by width. If a task title then can't be shown
+    // nicely (a word is wider than its column, or the title runs past
+    // MAX_TITLE_LINES lines), show one day fewer, and again, until every title fits
+    // or one day is left. All 8 days are measured, so swiping never changes the count.
+    const MAX_TITLE_LINES = 4;
+    const measure = document.createElement('canvas').getContext('2d');
+    const titleFits = (el) => {
+      if (!el.getClientRects().length) return true; // not rendered
+      const cs = getComputedStyle(el);
+      const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.35;
+      if (el.getBoundingClientRect().height > lineHeight * MAX_TITLE_LINES + 1) return false;
+      measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const width = el.clientWidth;
+      return el.textContent.split(/\s+/).every((word) => !word || measure.measureText(word).width <= width + 0.5);
+    };
+    const fitDays = () => {
+      track.style.removeProperty('--swipe-cols');
+      let cols = parseInt(getComputedStyle(track).getPropertyValue('--swipe-cols'), 10) || 1;
+      const titles = Array.from(track.querySelectorAll('.task-title'));
+      while (cols > 1 && !titles.every(titleFits)) {
+        cols -= 1;
+        track.style.setProperty('--swipe-cols', String(cols));
+      }
+      swipeDays.dataset.days = String(cols);
+    };
+
     track.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
+    window.addEventListener('resize', () => {
+      fitDays();
+      update();
+    });
     tabs.forEach((tab, i) => tab.addEventListener('click', () => {
       // A day already on screen stays put; one off screen is scrolled into view.
       if (i >= first && i < first + visibleCount()) return;
@@ -200,8 +229,16 @@ document.addEventListener('DOMContentLoaded', () => {
       if (nav && nav.type === 'reload') restore = parseInt(sessionStorage.getItem(storeKey), 10) || 0;
       sessionStorage.removeItem(storeKey);
     } catch (e) { /* storage or timing API unavailable */ }
+    fitDays();
     if (restore > 0) scrollToDay(restore, false);
     update();
+    // Web fonts change text widths; measure again once they are in.
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        fitDays();
+        update();
+      });
+    }
   }
 
   // Next week is folded away by default; remember the choice on this device

@@ -554,7 +554,26 @@ async function runInteractions(browser, planPath) {
   await android.close();
 
   // Phones and tablets get the swipe view: today first, as many days side by side
-  // as fit (at most 5), today plus 7 days in all.
+  // as fit (at most 5), today plus 7 days in all. With short titles the count comes
+  // from the width alone; a title that can't be shown nicely (more than 4 lines,
+  // or a word wider than its column) takes one day off at a time.
+  const shortTitles = seedTemplate();
+  // The long title and the escape test (one long "word") both force fewer days.
+  shortTitles.monday.tasks.forEach((t) => { if (t.title === LONG_TITLE || t.title === ESCAPE_TITLE) t.title = 'Aftensmad'; });
+  const swipeState = () => {
+    const track = document.querySelector('.swipe-day-track');
+    const box = track.getBoundingClientRect();
+    const cards = [...track.children];
+    const titles = [...track.querySelectorAll('.task-title')].filter((el) => el.getClientRects().length);
+    return {
+      shown: getComputedStyle(document.getElementById('week-swipe')).display !== 'none',
+      gridHidden: [...document.querySelectorAll('.week-section')].every((el) => getComputedStyle(el).display === 'none'),
+      total: cards.length,
+      inView: cards.filter((c) => { const b = c.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1; }).length,
+      activeTabs: document.querySelectorAll('.swipe-day-tab.is-active').length,
+      maxLines: Math.max(...titles.map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))),
+    };
+  };
   for (const [name, dev, want] of [
     ['iPad landscape', devices['iPad (gen 7) landscape'], 5],
     ['iPad portrait', devices['iPad (gen 7)'], 4],
@@ -565,19 +584,10 @@ async function runInteractions(browser, planPath) {
     const spage = await ctx.newPage();
     watchPage(spage, whereRef);
     await step(`swipe view shows ${want} day(s) (${name})`, async () => {
+      let res = await http('POST', '/api/save-template', shortTitles);
+      if (res.status !== 200) throw new Error(`saving short titles failed: ${res.status}`);
       await spage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
-      const r = await spage.evaluate(() => {
-        const track = document.querySelector('.swipe-day-track');
-        const box = track.getBoundingClientRect();
-        const cards = [...track.children];
-        return {
-          shown: getComputedStyle(document.getElementById('week-swipe')).display !== 'none',
-          gridHidden: [...document.querySelectorAll('.week-section')].every((el) => getComputedStyle(el).display === 'none'),
-          total: cards.length,
-          inView: cards.filter((c) => { const b = c.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1; }).length,
-          activeTabs: document.querySelectorAll('.swipe-day-tab.is-active').length,
-        };
-      });
+      const r = await spage.evaluate(swipeState);
       if (!r.shown || !r.gridHidden) throw new Error('swipe view not shown instead of the week grid');
       if (r.total !== 8) throw new Error(`swipe view has ${r.total} days, want 8`);
       if (r.inView !== want) throw new Error(`${r.inView} days side by side, want ${want}`);
@@ -586,6 +596,16 @@ async function runInteractions(browser, planPath) {
       await spage.locator('.swipe-day-tab').last().click();
       await sleep(800);
       if (!(await spage.locator('.swipe-day-tab').last().evaluate((el) => el.classList.contains('is-active')))) throw new Error('last tab did not scroll its day into view');
+
+      // Back to the seed with its long titles on Monday (always within the 8 days).
+      res = await http('POST', '/api/save-template', seedTemplate());
+      if (res.status !== 200) throw new Error(`restoring the seed failed: ${res.status}`);
+      await spage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+      const l = await spage.evaluate(swipeState);
+      if (l.inView > want) throw new Error(`${l.inView} days side by side with a long title, more than ${want}`);
+      if (l.inView > 1 && l.maxLines > 4) throw new Error(`a title takes ${l.maxLines} lines with ${l.inView} days side by side`);
+      if (l.activeTabs !== l.inView) throw new Error(`${l.activeTabs} tabs highlighted for ${l.inView} days on screen`);
+      console.log(`       ${name}: ${want} day(s) with short titles, ${l.inView} with the long titles`);
     });
     if (name === 'iPad landscape') {
       await step('toggle a task in the swipe view (iPad)', async () => {

@@ -90,6 +90,22 @@ type Settings struct {
 	TouchFriendlyMode bool   `json:"touch_friendly_mode"` // true or false (larger touch targets)
 	RowTapToggle      bool   `json:"row_tap_toggle"`      // true or false (tap entire task row to toggle done)
 	AutoResetWeek     bool   `json:"auto_reset_week"`     // true or false (automatically reset week plan when new week starts)
+	DaysShown         int    `json:"days_shown"`          // 0 = this week and next week; 1-7 = that many days starting today
+}
+
+// maxDaysShown is the largest rolling day count. Seven days from any weekday
+// always fit within this week and next week, which are the two weeks stored.
+const maxDaysShown = 7
+
+// clampDaysShown keeps DaysShown within 0..maxDaysShown.
+func clampDaysShown(n int) int {
+	if n < 0 {
+		return 0
+	}
+	if n > maxDaysShown {
+		return maxDaysShown
+	}
+	return n
 }
 
 // AppState represents the complete plan.json data structure.
@@ -183,6 +199,10 @@ var translations = map[string]map[string]string{
 		"next_week":                  "Næste uge",
 		"confirm_delete_adhoc":       "Vil du slette denne opgave?",
 		"back":                       "Tilbage",
+		"days_shown_label":           "Dage på oversigten",
+		"days_shown_weeks":           "Denne og næste uge",
+		"days_shown_today":           "Kun i dag",
+		"days_shown_n":               "dage fra i dag",
 	},
 	"en": {
 		"title":                      "Ugeplanen",
@@ -248,6 +268,10 @@ var translations = map[string]map[string]string{
 		"next_week":                  "Next week",
 		"confirm_delete_adhoc":       "Delete this task?",
 		"back":                       "Back",
+		"days_shown_label":           "Days on the dashboard",
+		"days_shown_weeks":           "This week and next week",
+		"days_shown_today":           "Today only",
+		"days_shown_n":               "days from today",
 	},
 }
 
@@ -326,6 +350,8 @@ func loadPlan() error {
 	if currentState.Settings.MobileLayout == "" {
 		currentState.Settings.MobileLayout = "vertical"
 	}
+	// A missing days_shown decodes as 0, which keeps the two-week dashboard.
+	currentState.Settings.DaysShown = clampDaysShown(currentState.Settings.DaysShown)
 
 	// Detect if NextWeekPlan is completely uninitialized (e.g. upgrading from an older schema)
 	nextWeekUninitialized := currentState.NextWeekPlan.Monday.DayNameDa == ""
@@ -567,6 +593,72 @@ type WeekRenderData struct {
 	IsCurrent  bool
 	WeekNum    int
 	OffsetDays int
+}
+
+// DayCard is everything the dashboard's "daycard" template needs for one day.
+type DayCard struct {
+	Key        string // "monday"…"sunday"
+	Day        Day
+	WeekTarget string // "current" or "next"
+	OffsetDays int    // 0 for this week, 7 for next week (used for the date label)
+	IsToday    bool   // today, with HighlightToday on
+	Root       *TemplateData
+}
+
+// Cards returns the week's days to show on the dashboard. In the current week,
+// days before today are left out unless ShowPassedDays is on.
+func (w WeekRenderData) Cards(root TemplateData) []DayCard {
+	settings := root.State.Settings
+	todayIdx := getDayIndex(root.CurrentDay)
+	cards := []DayCard{}
+	for _, d := range w.Plan.Days() {
+		if w.IsCurrent && !settings.ShowPassedDays && getDayIndex(d.Key) < todayIdx {
+			continue
+		}
+		cards = append(cards, DayCard{
+			Key:        d.Key,
+			Day:        d.Day,
+			WeekTarget: w.TargetKey,
+			OffsetDays: w.OffsetDays,
+			IsToday:    settings.HighlightToday && w.IsCurrent && d.Key == root.CurrentDay,
+			Root:       &root,
+		})
+	}
+	return cards
+}
+
+// UpcomingDays returns Settings.DaysShown days starting today, taken from this
+// week and, past Sunday, from next week. It is empty when DaysShown is 0.
+func (td TemplateData) UpcomingDays() []DayCard {
+	n := clampDaysShown(td.State.Settings.DaysShown)
+	todayIdx := getDayIndex(td.CurrentDay) - 1
+	if n == 0 || todayIdx < 0 {
+		return nil
+	}
+	thisWeek := td.State.WeekPlan.Days()
+	nextWeek := td.State.NextWeekPlan.Days()
+	cards := make([]DayCard, 0, n)
+	for i := todayIdx; i < todayIdx+n; i++ {
+		card := DayCard{WeekTarget: "current", Root: &td}
+		if i < 7 {
+			card.Key, card.Day = thisWeek[i].Key, thisWeek[i].Day
+		} else {
+			card.Key, card.Day = nextWeek[i-7].Key, nextWeek[i-7].Day
+			card.WeekTarget, card.OffsetDays = "next", 7
+		}
+		card.IsToday = td.State.Settings.HighlightToday && i == todayIdx
+		cards = append(cards, card)
+	}
+	return cards
+}
+
+// DaysShownChoices lists the multi-day choices for the "days on the dashboard" setting.
+func (td TemplateData) DaysShownChoices() []int {
+	choices := []int{}
+	for n := 2; n <= maxDaysShown; n++ {
+		choices = append(choices, n)
+	}
+	return choices
 }
 
 // TemplateData passed to html templates
@@ -916,6 +1008,8 @@ func main() {
 			http.Error(w, fmt.Sprintf("Invalid JSON: %v", err), http.StatusBadRequest)
 			return
 		}
+
+		req.DaysShown = clampDaysShown(req.DaysShown)
 
 		stateMu.Lock()
 		currentState.Settings = req

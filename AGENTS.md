@@ -4,12 +4,12 @@ Guidance for coding agents and contributors working in this repository. This is 
 
 ## Project overview
 
-Ugeplanen is a self-hosted weekly planner for a home/family LAN. It is one Go binary (standard library only) that serves server-rendered HTML pages plus a small JSON API, and stores everything in one JSON file (`plan.json`).
+Ugeplanen is a self-hosted **day scheduler for small, simple tasks** on a home/family LAN. **It is not a calendar.** Its tasks are small things that add value through enrichment for the person who completes them (a chore, a routine, a little activity), so completing a task is the moment that matters: design for a clear, rewarding "done", not for appointments, time slots or planning far ahead. It is one Go binary (standard library only) that serves server-rendered HTML pages plus a small JSON API, and stores everything in one JSON file (`plan.json`).
 
 - No authentication: it trusts everyone on the local network.
 - UI is bilingual: Danish (`da`, the default) and English (`en`).
 - **Target devices: optimized for tablets** (e.g. a wall-mounted or kitchen iPad/Android tablet, portrait and landscape). It **must also work well on phones**. Desktop browsers must work but are not the design target. When trade-offs conflict, tablet wins.
-- The dashboard shows **this week** and **next week**, Monday to Sunday.
+- The dashboard shows **this week** and **next week**, Monday to Sunday, by default. The `days_shown` setting (1–7) shows that many days starting today instead, taken from this week and, past Sunday, from next week.
 - A **template plan** (master blueprint of recurring tasks) feeds both weeks. **Ad-hoc** tasks (`adhoc: true`) are one-off tasks added on the dashboard.
 
 The project is intentionally simple ("vibecoded"): it favors fast iteration and plain standard-library code over abstractions, frameworks or layered architecture.

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "settings" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=8">
+  <link rel="stylesheet" href="/static/css/style.css?v=9">
 </head>
 <body class="edit-page settings-page {{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }}">
   <div class="container">
@@ -28,6 +28,16 @@
 
       <section class="settings-section">
         <h2>{{ index .Trans "layout_settings_header" }}</h2>
+        <div class="settings-field">
+          <label for="settings-days-shown">{{ index .Trans "days_shown_label" }}</label>
+          <select id="settings-days-shown" class="input-color">
+            <option value="0" {{ if eq .State.Settings.DaysShown 0 }}selected{{ end }}>{{ index .Trans "days_shown_weeks" }}</option>
+            <option value="1" {{ if eq .State.Settings.DaysShown 1 }}selected{{ end }}>{{ index .Trans "days_shown_today" }}</option>
+            {{ range $n := .DaysShownChoices }}
+            <option value="{{ $n }}" {{ if eq $.State.Settings.DaysShown $n }}selected{{ end }}>{{ $n }} {{ index $.Trans "days_shown_n" }}</option>
+            {{ end }}
+          </select>
+        </div>
         <div class="settings-field">
           <label for="settings-desktop-layout">{{ index .Trans "desktop_layout_label" }}</label>
           <select id="settings-desktop-layout" class="input-color">
@@ -96,6 +106,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=8"></script>
+  <script src="/static/js/app.js?v=9"></script>
 </body>
 </html>

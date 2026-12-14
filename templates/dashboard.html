@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=8">
+  <link rel="stylesheet" href="/static/css/style.css?v=9">
 </head>
 <body class="{{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }} {{ if .State.Settings.RowTapToggle }}row-tap-toggle{{ end }} dashboard">
   <div class="container">
@@ -20,38 +20,50 @@
       </div>
     </header>
 
+    {{ if gt .State.Settings.DaysShown 0 }}
+    <section class="week-section" id="week-upcoming">
+      <div class="week-grid desktop-{{ .State.Settings.DesktopLayout }} mobile-{{ .State.Settings.MobileLayout }} days-{{ .State.Settings.DaysShown }}">
+        {{ range .UpcomingDays }}{{ template "daycard" . }}{{ end }}
+      </div>
+    </section>
+    {{ else }}
     {{ range .Weeks }}
     {{ if .IsCurrent }}<section class="week-section" id="week-{{ .TargetKey }}">{{ else }}<details class="week-section week-collapsible" id="week-{{ .TargetKey }}">{{ end }}
       {{ if .IsCurrent }}<h2 class="week-title">{{ else }}<summary class="week-title">{{ end }}
         {{ .Title }}{{ if $.State.Settings.ShowWeekNumber }}<span class="week-number-sub"> · {{ index $.Trans "week" }} {{ .WeekNum }}</span>{{ end }}
       {{ if .IsCurrent }}</h2>{{ else }}</summary>{{ end }}
       <div class="week-grid desktop-{{ $.State.Settings.DesktopLayout }} mobile-{{ $.State.Settings.MobileLayout }}">
-        {{ $currentDayIdx := getDayIndex $.CurrentDay }}
-        {{ $weekTarget := .TargetKey }}
-        {{ $isCurrentWeek := .IsCurrent }}
-        {{ $offsetDays := .OffsetDays }}
-        {{ range .Plan.Days }}
-        {{ $dayKey := .Key }}
-        {{ $dayIdx := getDayIndex $dayKey }}
-        {{ if or $.State.Settings.ShowPassedDays (not $isCurrentWeek) (ge $dayIdx $currentDayIdx) }}
-        {{ $isToday := and $.State.Settings.HighlightToday $isCurrentWeek (eq $dayKey $.CurrentDay) }}
-        <div class="day-card{{ if $isToday }} is-today{{ end }}" id="day-{{ $weekTarget }}-{{ $dayKey }}"{{ if $isToday }} aria-current="date"{{ end }}>
+        {{ range .Cards $ }}{{ template "daycard" . }}{{ end }}
+      </div>
+    {{ if .IsCurrent }}</section>{{ else }}</details>{{ end }}
+    {{ end }}
+    {{ end }}
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/static/js/app.js?v=9"></script>
+</body>
+</html>
+{{ define "daycard" }}
+        {{ $r := .Root }}{{ $wt := .WeekTarget }}{{ $key := .Key }}
+        <div class="day-card{{ if .IsToday }} is-today{{ end }}" id="day-{{ $wt }}-{{ $key }}"{{ if .IsToday }} aria-current="date"{{ end }}>
           <div class="day-header">
             <div class="day-heading">
-              <span class="day-name">{{ getDayName .Day $.Language }}</span>
-              <span class="day-name-short" aria-hidden="true">{{ .Day.ShortName $.Language }}</span>
-              {{ if $.State.Settings.ShowDates }}<span class="day-date-label">{{ getDayDate $dayKey $.Language $offsetDays }}</span>{{ end }}
+              <span class="day-name">{{ getDayName .Day $r.Language }}</span>
+              <span class="day-name-short" aria-hidden="true">{{ .Day.ShortName $r.Language }}</span>
+              {{ if $r.State.Settings.ShowDates }}<span class="day-date-label">{{ getDayDate $key $r.Language .OffsetDays }}</span>{{ end }}
             </div>
-            <button class="btn-toggle-quick-add" type="button" data-week-target="{{ $weekTarget }}" data-day="{{ $dayKey }}" title="{{ index $.Trans "add_task" }}" aria-label="{{ index $.Trans "add_task" }}">+</button>
+            <button class="btn-toggle-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}" title="{{ index $r.Trans "add_task" }}" aria-label="{{ index $r.Trans "add_task" }}">+</button>
           </div>
-          <ul class="task-list" data-no-tasks="{{ index $.Trans "no_tasks" }}">
+          <ul class="task-list" data-no-tasks="{{ index $r.Trans "no_tasks" }}">
             {{ $hasTemplateTasks := false }}
             {{ range .Day.Tasks }}
               {{ if not .AdHoc }}
                 {{ $hasTemplateTasks = true }}
                 <li class="task-item {{ if .Done }}is-done{{ end }} color-{{ if .Color }}{{ .Color }}{{ else }}default{{ end }}">
                   <label class="checkbox-container">
-                    <input type="checkbox" class="task-checkbox" data-week-target="{{ $weekTarget }}" data-day="{{ $dayKey }}" data-task-id="{{ .ID }}" {{ if .Done }}checked{{ end }}>
+                    <input type="checkbox" class="task-checkbox" data-week-target="{{ $wt }}" data-day="{{ $key }}" data-task-id="{{ .ID }}" {{ if .Done }}checked{{ end }}>
                     <span class="checkmark"></span>
                   </label>
                   <div class="task-details">
@@ -66,44 +78,33 @@
             {{ range .Day.Tasks }}{{ if .AdHoc }}{{ $hasAdHocTasks = true }}{{ end }}{{ end }}
 
             {{ if $hasAdHocTasks }}
-              <li class="adhoc-divider">{{ index $.Trans "adhoc" }}</li>
+              <li class="adhoc-divider">{{ index $r.Trans "adhoc" }}</li>
               {{ range .Day.Tasks }}
                 {{ if .AdHoc }}
                   <li class="task-item adhoc-task-item {{ if .Done }}is-done{{ end }} color-{{ if .Color }}{{ .Color }}{{ else }}default{{ end }}">
                     <label class="checkbox-container">
-                      <input type="checkbox" class="task-checkbox" data-week-target="{{ $weekTarget }}" data-day="{{ $dayKey }}" data-task-id="{{ .ID }}" {{ if .Done }}checked{{ end }}>
+                      <input type="checkbox" class="task-checkbox" data-week-target="{{ $wt }}" data-day="{{ $key }}" data-task-id="{{ .ID }}" {{ if .Done }}checked{{ end }}>
                       <span class="checkmark"></span>
                     </label>
                     <div class="task-details">
                       {{ if .Time }}<span class="task-time">{{ .Time }}</span>{{ end }}
                       <span class="task-title">{{ .Title }}</span>
                     </div>
-                    <button class="btn-delete-adhoc" type="button" data-week-target="{{ $weekTarget }}" data-day="{{ $dayKey }}" data-task-id="{{ .ID }}" data-confirm="{{ index $.Trans "confirm_delete_adhoc" }}" title="{{ index $.Trans "delete" }}" aria-label="{{ index $.Trans "delete" }}">×</button>
+                    <button class="btn-delete-adhoc" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}" data-task-id="{{ .ID }}" data-confirm="{{ index $r.Trans "confirm_delete_adhoc" }}" title="{{ index $r.Trans "delete" }}" aria-label="{{ index $r.Trans "delete" }}">×</button>
                   </li>
                 {{ end }}
               {{ end }}
             {{ end }}
 
             {{ if and (not $hasTemplateTasks) (not $hasAdHocTasks) }}
-              <li class="no-tasks" title="{{ index $.Trans "no_tasks" }}"><span aria-hidden="true">–</span><span class="visually-hidden">{{ index $.Trans "no_tasks" }}</span></li>
+              <li class="no-tasks" title="{{ index $r.Trans "no_tasks" }}"><span aria-hidden="true">–</span><span class="visually-hidden">{{ index $r.Trans "no_tasks" }}</span></li>
             {{ end }}
           </ul>
 
           <div class="quick-add-task-form" hidden>
-            <input type="text" class="quick-add-time" placeholder="00:00" inputmode="numeric" aria-label="{{ index $.Trans "time" }}">
-            <input type="text" class="quick-add-title" placeholder="{{ index $.Trans "add_task" }}" aria-label="{{ index $.Trans "task" }}" required>
-            <button class="btn btn-primary btn-quick-add" type="button" data-week-target="{{ $weekTarget }}" data-day="{{ $dayKey }}" aria-label="{{ index $.Trans "add_task" }}">+</button>
+            <input type="text" class="quick-add-time" placeholder="00:00" inputmode="numeric" aria-label="{{ index $r.Trans "time" }}">
+            <input type="text" class="quick-add-title" placeholder="{{ index $r.Trans "add_task" }}" aria-label="{{ index $r.Trans "task" }}" required>
+            <button class="btn btn-primary btn-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}" aria-label="{{ index $r.Trans "add_task" }}">+</button>
           </div>
         </div>
-        {{ end }}
-        {{ end }}
-      </div>
-    {{ if .IsCurrent }}</section>{{ else }}</details>{{ end }}
-    {{ end }}
-  </div>
-
-  <div id="toast" class="toast"></div>
-
-  <script src="/static/js/app.js?v=8"></script>
-</body>
-</html>
+{{ end }}

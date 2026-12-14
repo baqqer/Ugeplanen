@@ -488,7 +488,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'settings-language', 'settings-desktop-layout', 'settings-mobile-layout',
         'settings-show-passed-days', 'settings-highlight-today', 'settings-show-dates', 
         'settings-show-week-number', 'settings-touch-friendly-mode', 'settings-row-tap-toggle',
-        'settings-auto-reset-week'
+        'settings-auto-reset-week', 'settings-days-shown'
       ];
       
       settingsFields.forEach(id => {
@@ -508,6 +508,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const touchFriendlyMode = document.getElementById('settings-touch-friendly-mode').checked;
         const rowTapToggle = document.getElementById('settings-row-tap-toggle').checked;
         const autoResetWeek = document.getElementById('settings-auto-reset-week').checked;
+        const daysShown = parseInt(document.getElementById('settings-days-shown').value, 10) || 0;
 
         const payload = {
           language: language,
@@ -519,7 +520,8 @@ document.addEventListener('DOMContentLoaded', () => {
           show_week_number: showWeekNumber,
           touch_friendly_mode: touchFriendlyMode,
           row_tap_toggle: rowTapToggle,
-          auto_reset_week: autoResetWeek
+          auto_reset_week: autoResetWeek,
+          days_shown: daysShown
         };
 
         try {

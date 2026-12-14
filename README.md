@@ -5,7 +5,7 @@
 
 > **Notice:** This application is a "vibecoded" project, optimized for fast iterations, local deployment simplicity, and clean standard library implementations without excessive abstractions or enterprise architecture.
 
-Ugeplanen is a lightweight, self-contained weekly calendar and task planner designed for local networks, family dashboards, or home servers. It is built as a single-binary Go application with no external runtime dependencies. All configuration, settings, and task data are stored locally in a single, portable JSON file.
+Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks, made for a family tablet on the local network. It is not a calendar: each day holds a few small tasks (chores, routines, little activities) that add value through enrichment for whoever completes them, and ticking one off is meant to feel good. It is built as a single-binary Go application with no external runtime dependencies. All configuration, settings, and task data are stored locally in a single, portable JSON file.
 
 ## Features
 
@@ -15,7 +15,8 @@ Ugeplanen is a lightweight, self-contained weekly calendar and task planner desi
 * **Tablet-First Design**: Optimized for tablets (such as a wall-mounted or kitchen tablet) in portrait and landscape, and built to work well on phones too. Desktop browsers are supported.
 * **Mobile Touch Support**: Customizable options for Touch-Friendly Mode (enlarging buttons and inputs, removing task radio/checkbox buttons for seamless full-row tapping) and Row-Tap Toggle (allowing you to check off tasks by tapping anywhere on their card row).
 * **Automatic Device Layout**: Detects phones and tablets (via user agent, touch support and screen size, including iPads that report a desktop user agent). Tablets and desktops show the whole week in one row of seven columns, in portrait and landscape; narrow columns switch to short day names ("Man", "Tir") with the task title on its own line. Phones show the week as a list (or a swipeable row).
-* **Calm Dashboard**: Plain task rows with the task color as a thin bar, a small `+` per day for quick-add, and two icon buttons (template editor and settings) in the header. Next week is folded away under its heading and remembers whether it was open on each device.
+* **Days on the Dashboard**: Show this week and next week (the default), or just today, or 2 to 7 days starting today.
+* **Calm Dashboard**: Each task is a small box with its color on the left edge, and a completed task turns green, a small `+` per day for quick-add, and two icon buttons (template editor and settings) in the header. Next week is folded away under its heading and remembers whether it was open on each device.
 * **Automatic Weekly Reset**: An optional setting that automatically detects a calendar ISO week transition on render and refreshes the active week with a fresh, uncompleted clone of the master template plan.
 * **Centralized HTTP Access Logging**: Transparent middleware wrapper that intercepts all request traffic (standard pages, API routes, and static assets) and logs structured entries to stdout in real-time. Displays client IP, timestamp, method, request URI, status code, status text, and response latency formatted strictly in milliseconds (`%.3fms`).
 * **Robust Docker Bind-Mount Fallback**: Employs safe, atomic temporary file swaps for database writes. If the atomic swap fails (e.g. `device or resource busy` due to single-file bind mounts in Docker or Podman), the database gracefully falls back to opening, truncating, and writing to `plan.json` directly.
@@ -181,7 +182,8 @@ The entire state is maintained in `plan.json` in the working directory:
     "show_week_number": true,
     "touch_friendly_mode": false,
     "row_tap_toggle": false,
-    "auto_reset_week": false
+    "auto_reset_week": false,
+    "days_shown": 0
   },
   "week_plan": {
     "monday": {

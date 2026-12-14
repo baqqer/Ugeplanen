@@ -699,6 +699,119 @@ func TestSettingsMigration(t *testing.T) {
 	if currentState.Settings.MobileLayout != "vertical" {
 		t.Errorf("Expected mobile layout to migrate/fallback to 'vertical', got '%s'", currentState.Settings.MobileLayout)
 	}
+	if currentState.Settings.DaysShown != 0 {
+		t.Errorf("Expected a missing days_shown to keep the two-week dashboard (0), got %d", currentState.Settings.DaysShown)
+	}
+}
+
+func TestClampDaysShown(t *testing.T) {
+	for in, want := range map[int]int{-3: 0, 0: 0, 1: 1, 7: 7, 8: 7, 30: 7} {
+		if got := clampDaysShown(in); got != want {
+			t.Errorf("clampDaysShown(%d) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+func namedWeek(prefix string) WeekPlan {
+	day := func(da, en string) Day {
+		return Day{DayNameDa: da, DayNameEn: en, Tasks: []Task{{ID: prefix + "_" + en, Title: prefix + " " + en}}}
+	}
+	return WeekPlan{
+		Monday: day("Mandag", "Monday"), Tuesday: day("Tirsdag", "Tuesday"), Wednesday: day("Onsdag", "Wednesday"),
+		Thursday: day("Torsdag", "Thursday"), Friday: day("Fredag", "Friday"), Saturday: day("Lørdag", "Saturday"),
+		Sunday: day("Søndag", "Sunday"),
+	}
+}
+
+func TestUpcomingDays(t *testing.T) {
+	td := TemplateData{
+		Language:   "da",
+		Trans:      translations["da"],
+		CurrentDay: "saturday",
+		State: AppState{
+			Settings:     Settings{Language: "da", DaysShown: 3, HighlightToday: true},
+			WeekPlan:     namedWeek("this"),
+			NextWeekPlan: namedWeek("next"),
+		},
+	}
+
+	got := td.UpcomingDays()
+	want := []struct{ key, target string }{{"saturday", "current"}, {"sunday", "current"}, {"monday", "next"}}
+	if len(got) != len(want) {
+		t.Fatalf("UpcomingDays returned %d days, want %d", len(got), len(want))
+	}
+	for i, w := range want {
+		if got[i].Key != w.key || got[i].WeekTarget != w.target {
+			t.Errorf("day %d = %s/%s, want %s/%s", i, got[i].Key, got[i].WeekTarget, w.key, w.target)
+		}
+	}
+	if !got[0].IsToday || got[1].IsToday {
+		t.Error("expected only the first day to be marked as today")
+	}
+	if got[2].OffsetDays != 7 || got[2].Day.Tasks[0].Title != "next Monday" {
+		t.Errorf("expected Monday to come from next week, got offset %d and task %q", got[2].OffsetDays, got[2].Day.Tasks[0].Title)
+	}
+
+	td.State.Settings.DaysShown = 0
+	if len(td.UpcomingDays()) != 0 {
+		t.Error("expected no upcoming days when DaysShown is 0")
+	}
+	td.State.Settings.DaysShown = 99
+	if n := len(td.UpcomingDays()); n != maxDaysShown {
+		t.Errorf("expected DaysShown to be capped at %d, got %d", maxDaysShown, n)
+	}
+}
+
+func TestDashboardDaysShownRendering(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": getDayIndex,
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
+	}
+	tmpl, err := template.New("dashboard.html").Funcs(funcMap).ParseFiles("templates/dashboard.html")
+	if err != nil {
+		t.Fatalf("Failed to parse dashboard.html: %v", err)
+	}
+
+	td := TemplateData{
+		Language:   "da",
+		Trans:      translations["da"],
+		CurrentDay: "sunday",
+		State: AppState{
+			Settings:     Settings{Language: "da", DaysShown: 2, ShowWeekNumber: true},
+			WeekPlan:     namedWeek("this"),
+			NextWeekPlan: namedWeek("next"),
+		},
+		Weeks: []WeekRenderData{{TargetKey: "current", Title: "Denne uge", Plan: namedWeek("this"), IsCurrent: true, WeekNum: 40}},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, td); err != nil {
+		t.Fatalf("Failed to execute dashboard.html: %v", err)
+	}
+	out := buf.String()
+	if n := strings.Count(out, `class="day-card`); n != 2 {
+		t.Errorf("expected 2 day cards, got %d", n)
+	}
+	for _, id := range []string{`id="day-current-sunday"`, `id="day-next-monday"`, `data-week-target="next"`} {
+		if !strings.Contains(out, id) {
+			t.Errorf("expected rolling dashboard to contain %s", id)
+		}
+	}
+	if strings.Contains(out, "Uge 40") {
+		t.Error("expected no week headings when a day count is set")
+	}
+
+	// 0 keeps the two-week layout with its headings.
+	td.State.Settings.DaysShown = 0
+	td.State.Settings.ShowPassedDays = true
+	buf.Reset()
+	if err := tmpl.Execute(&buf, td); err != nil {
+		t.Fatalf("Failed to execute dashboard.html: %v", err)
+	}
+	if !strings.Contains(buf.String(), "Uge 40") || strings.Count(buf.String(), `class="day-card`) != 7 {
+		t.Error("expected the week layout with 7 days and its heading when DaysShown is 0")
+	}
 }
 
 func TestSavePlanAtomicCleansUpTempFileOnFailure(t *testing.T) {

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -171,6 +173,8 @@ var translations = map[string]map[string]string{
 		"only_this_day":              "Kun denne dag",
 		"task_kind":                  "Hvor ofte",
 		"time_optional":              "Tid (valgfri)",
+		"invalid_time":               "Ugyldigt tidspunkt. Skriv fx 8:30 eller 17:00.",
+		"clear_time":                 "Fjern tid",
 		"delete":                     "Slet",
 		"time":                       "Tid",
 		"task":                       "Opgave",
@@ -247,6 +251,8 @@ var translations = map[string]map[string]string{
 		"only_this_day":              "Only this day",
 		"task_kind":                  "How often",
 		"time_optional":              "Time (optional)",
+		"invalid_time":               "Invalid time. Type e.g. 8:30 or 17:00.",
+		"clear_time":                 "Remove time",
 		"delete":                     "Delete",
 		"time":                       "Time",
 		"task":                       "Task",
@@ -823,6 +829,32 @@ func getDayIndex(key string) int {
 	return 0
 }
 
+// timePattern matches "8", "08", "830", "0830", "8:30" and "8.30".
+var timePattern = regexp.MustCompile(`^(\d{1,2})(?:[:.]?(\d{2}))?$`)
+
+// normalizeTime turns a typed time into "HH:MM". An empty time is fine (time is
+// optional) and stays empty. It returns false for anything that isn't a real
+// time of day. app.js has the same rules in normalizeTime.
+func normalizeTime(s string) (string, bool) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return "", true
+	}
+	m := timePattern.FindStringSubmatch(s)
+	if m == nil {
+		return "", false
+	}
+	h, _ := strconv.Atoi(m[1])
+	min := 0
+	if m[2] != "" {
+		min, _ = strconv.Atoi(m[2])
+	}
+	if h > 23 || min > 59 {
+		return "", false
+	}
+	return fmt.Sprintf("%02d:%02d", h, min), true
+}
+
 // addQuickTask adds a task from the dashboard's quick-add form. An ad-hoc task
 // goes on that day of this week or next week (weekTarget). A recurring task goes
 // on that weekday in the template, this week and next week. It returns false
@@ -1141,11 +1173,14 @@ func main() {
 			return
 		}
 
-		// Clean time input
-		timeStr := strings.TrimSpace(req.Time)
-
-		newTask, ok := addQuickTask(req.Day, timeStr, req.Title, req.WeekTarget, req.Recurring)
+		timeStr, ok := normalizeTime(req.Time)
 		if !ok {
+			http.Error(w, "Invalid time", http.StatusBadRequest)
+			return
+		}
+
+		newTask, added := addQuickTask(req.Day, timeStr, req.Title, req.WeekTarget, req.Recurring)
+		if !added {
 			http.Error(w, "Invalid day", http.StatusBadRequest)
 			return
 		}

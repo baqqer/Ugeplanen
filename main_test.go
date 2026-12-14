@@ -941,8 +941,8 @@ func TestDashboardQuickAddForm(t *testing.T) {
 		lang string
 		want []string
 	}{
-		{"da", []string{"Tilføj opgave hver mandag", "Hver mandag", "Tilføj opgave til denne dag", "Kun denne dag", "Tid (valgfri)", ">Annuller<"}},
-		{"en", []string{"Add task every Monday", "Every Monday", "Add task for this day", "Only this day", "Time (optional)", ">Cancel<"}},
+		{"da", []string{"Tilføj opgave hver mandag", "Hver mandag", "Tilføj opgave til denne dag", "Kun denne dag", "Tid (valgfri)", ">Annuller<", `aria-label="Fjern tid"`, `data-invalid-msg="Ugyldigt tidspunkt`}},
+		{"en", []string{"Add task every Monday", "Every Monday", "Add task for this day", "Only this day", "Time (optional)", ">Cancel<", `aria-label="Remove time"`, `data-invalid-msg="Invalid time`}},
 	} {
 		td := TemplateData{
 			Language:   tc.lang,
@@ -961,6 +961,35 @@ func TestDashboardQuickAddForm(t *testing.T) {
 			if !strings.Contains(buf.String(), s) {
 				t.Errorf("%s: expected dashboard to contain %q", tc.lang, s)
 			}
+		}
+	}
+}
+
+func TestNormalizeTime(t *testing.T) {
+	for _, tc := range []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"", "", true},
+		{"  ", "", true},
+		{"8", "08:00", true},
+		{"830", "08:30", true},
+		{"0830", "08:30", true},
+		{"8:30", "08:30", true},
+		{"8.30", "08:30", true},
+		{"17:05", "17:05", true},
+		{"23:59", "23:59", true},
+		{"24:00", "", false},
+		{"12:60", "", false},
+		{"25", "", false},
+		{"abc", "", false},
+		{"12:3", "", false},
+		{"12:30pm", "", false},
+	} {
+		got, ok := normalizeTime(tc.in)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("normalizeTime(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)
 		}
 	}
 }

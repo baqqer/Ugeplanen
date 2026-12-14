@@ -10,7 +10,7 @@ Ugeplanen is a self-hosted **day scheduler for small, simple tasks** on a home/f
 - UI is bilingual: Danish (`da`, the default) and English (`en`).
 - **Target devices: optimized for tablets** (e.g. a wall-mounted or kitchen iPad/Android tablet, portrait and landscape). It **must also work well on phones**. Desktop browsers must work but are not the design target. When trade-offs conflict, tablet wins.
 - The dashboard shows **this week** and **next week**, Monday to Sunday, by default. The `days_shown` setting (1–7) shows that many days starting today instead, taken from this week and, past Sunday, from next week. **Phones** (`body.is-mobile`) instead get the `.phone-days` view: today plus the next 7 days (`PhoneDays()`), one day per screen in a horizontal scroll-snap track with day tabs, regardless of `days_shown`. The dashboard renders both; CSS shows one. Phone-view cards use `IDPrefix: "phone-"` so their ids and radio names don't clash with the grid's.
-- A **template plan** (master blueprint of recurring tasks) feeds both weeks. **Ad-hoc** tasks (`adhoc: true`) are one-off tasks added on the dashboard. The dashboard can also add a recurring task, which goes into the template and both weeks.
+- A **template plan** (master blueprint of recurring tasks) feeds both weeks. **Ad-hoc** tasks (`adhoc: true`) are one-off tasks added on the dashboard ("Kun denne dag" / "Only this day"). The dashboard can also add a recurring task ("Hver <ugedag>" / "Every <weekday>"), which goes into the template and both weeks. The pencil in each day header turns on edit mode for that day, where a tap on a task edits or deletes it on that day only (never the template).
 
 The project is intentionally simple ("vibecoded"): it favors fast iteration and plain standard-library code over abstractions, frameworks or layered architecture.
 
@@ -20,14 +20,15 @@ The project is intentionally simple ("vibecoded"): it favors fast iteration and 
 main.go                 # Everything server-side: types, translations, persistence, week logic, HTTP handlers, main()
 main_test.go            # Unit, handler and template-rendering tests (package main)
 templates/              # html/template pages, parsed from disk on every request
-  dashboard.html        #   "/"          – this week + next week grid
+  dashboard.html        #   "/"          – week grid (tablet/desktop) + one-day phone view, "daycard" sub-template
   settings.html         #   "/settings"  – settings form
   manage_templates.html #   "/templates" – master template editor
 static/                 # Served as-is under /static/ (no build step)
   css/style.css         #   All styling (CSS variables, light/dark, responsive, touch modes)
-  js/app.js             #   All client JS (fetch calls, toggles, mobile detection, editors)
+  js/app.js             #   All client JS (device detection, phone swipe, quick-add, edit mode, settings, template editor)
 Dockerfile              # Multi-stage build -> alpine, runs as non-root user `ugeplanen`, port 9000
-.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, sets :latest) / dev-image.yml (main after CI, :dev)
+.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, sets :latest) / dev-image.yml (main after CI, :dev and :sha-*)
+.agents/skills/         # Task playbooks for agents (see Skills below)
 plan.json               # Runtime database, created on first run, git-ignored
 ```
 
@@ -63,7 +64,9 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 
 - `checkWeekTransition()` runs on each dashboard render. When the ISO week changes it either shifts `NextWeekPlan` into `WeekPlan` and regenerates next week from the template, or (if `AutoResetWeek`, or more than one week passed) resets both weeks from the template.
 - `resetWeekPlanKeepAdHoc()` rebuilds a week from the template with fresh IDs and `done=false` while **keeping ad-hoc tasks**. Saving the template (`/api/save-template`) applies it to both weeks this way.
-- Task IDs are generated strings (`task_<unixnano>` / `task_<day>_<unixnano>_<i>`). Tasks within a day are kept sorted by `sortTasks()`.
+- Task IDs are generated strings (`task_<day>_<unixnano>_<i>`). Tasks within a day are kept sorted by time with `sortTasks()` (empty time first).
+- Ad-hoc tasks survive template saves and resets (`resetWeekPlanKeepAdHoc`). Template tasks in both weeks are recreated on every template save, so their `done` marks and dashboard edits are lost (listed under Known issues in the README).
+- Dashboard writes go through two helpers that take `stateMu` themselves: `addQuickTask()` (ad-hoc on one week, or recurring on template + both weeks) and `editTask()` (edit or delete one task in one week). Times go through `normalizeTime()` (empty or `HH:MM`, mirrored by `normalizeTime` in `app.js`) and colors through `normalizeColor()` (`taskColors`: `default`, `red`, `green`, `blue`, `yellow`, `purple`).
 
 ### HTTP surface
 
@@ -75,12 +78,12 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 | `/static/…` | GET | Static assets |
 | `/api/toggle-task` | POST JSON | `{day, task_id, done, week_target}` |
 | `/api/add-task` | POST JSON | `{day, time, title, color, week_target, recurring}` → ad-hoc task on that day, or with `recurring: true` a template task on that weekday in the template and both weeks. `time` must be empty or a real time; it is saved as `HH:MM` (`normalizeTime`). An unknown `color` is saved as `default` |
-| `/api/delete-task` | POST JSON | delete a task |
+| `/api/delete-task` | POST JSON | `{day, task_id, week_target}` → delete one task on that day (ad-hoc or template copy, never the template) |
 | `/api/update-task` | POST JSON | `{day, task_id, week_target, title, time, color}` → edit one task on that day only (never the template) |
 | `/api/save` | POST JSON | replace the whole `Settings` object |
 | `/api/get-template` | GET | template `WeekPlan` as JSON |
 | `/api/save-template` | POST JSON | replace template, re-sync both weeks |
-| `/reset-week` | GET | reset current week from template, redirect `/` |
+| `/reset-week` | GET | reset current week from template (keeps ad-hoc), redirect `/`. No UI links to it |
 | `/set-language` | GET/POST | `lang=da|en`, redirect to Referer |
 
 `week_target` is `"current"` (default) or `"next"`. All routes are wrapped by `loggingMiddleware`.
@@ -88,9 +91,15 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 ### Templates, translations and frontend
 
 - Every page gets `TemplateData` from `getTemplateData()`: `.Language`, `.State`, `.Trans` (UI strings for the active language), `.Weeks`, `.CurrentDay`, `.CurrentWeekNum`, `.DayKeys`.
-- Template funcs: `getDayName`, `getDayIndex`, `getDayDate`.
+- Template funcs: `getDayName`, `getDayIndex`, `getDayDate`. `TemplateData` methods used by templates: `UpcomingDays` (the `days_shown` view), `PhoneDays` (today + 7), `DaysShownChoices`, `TaskColors`; `WeekRenderData.Cards` gives a week's `DayCard`s.
+- The dashboard renders every day through the `daycard` sub-template (`{{ define "daycard" }}` in `dashboard.html`), fed a `DayCard` (`Key`, `Day`, `WeekTarget`, `OffsetDays`, `IsToday`, `IDPrefix`, `Root`). Use it for any new day view rather than duplicating markup. `DayCard.EveryDay` fills the day name into translations like `add_task_every`; `DayOfMonth` feeds the phone tabs.
 - UI strings live in the `translations` map in `main.go` and are used as `{{ index .Trans "key" }}`. Strings JS needs are passed through `data-*` attributes (e.g. `data-success-msg`).
 - `app.js` detects the device from the user agent, touch support and screen size: phones get `body.is-mobile`, tablets get `body.is-tablet` (never `is-mobile`), desktop gets neither. Tablets use the desktop/tablet layout setting at every width. Templates add `touch-friendly` and `row-tap-toggle` body classes from settings. CSS changes behavior based on these classes.
+- **Phone design** (`body.is-mobile`): CSS hides the week sections and shows `#week-phone`: a row of `.phone-day-tab` buttons ("I dag"/"Today", then short day name + day of month) above `.phone-day-track`, a horizontal CSS scroll-snap track with one full-width day card per day. `app.js` keeps the active tab in step with the scroll position, scrolls to a day when its tab is tapped, and stores the open day in `sessionStorage` (`ugeplanen.phoneDay`) so a reload stays on it; a fresh visit starts on today. The `mobile_layout` setting no longer affects phones (known issue).
+- **Quick-add form**: kind radios (only this day / every weekday, which also swaps the textarea placeholder), title, color swatches and an optional time. Apple devices (iPhone, iPad, Mac by user agent) get a native `<input type="time">`; others get a text field checked on blur. A red × clears the time; Cancel or Escape closes the form. After a successful add the page reloads.
+- **Edit mode**: `.btn-toggle-edit` toggles `.is-editing` on one `.day-card`; tapping a task then opens an inline editor that posts to `/api/update-task` or `/api/delete-task`. Task `<li>`s carry `data-title`, `data-time`, `data-color` for this.
+- Per-device UI state lives in the browser only: `localStorage` `ugeplanen.nextWeekOpen` (next week folded or open) and `sessionStorage` `ugeplanen.phoneDay`.
+- `style.css` and `app.js` are linked with a `?v=N` cache-buster in each template. Bump it in all templates when you change either file, so tablets don't keep a stale copy.
 
 ## Rules and conventions
 

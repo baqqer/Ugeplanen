@@ -9,43 +9,59 @@ Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks
 
 ## Features
 
-* **Master Template Blueprint**: Define a standard weekly schedule of recurring tasks (such as chores, lessons, or meals). The active week can be manually or automatically reset back to this blueprint at any time.
-* **Ad-hoc Tasks**: Add quick, one-off tasks directly to any day on the dashboard ("Only this day"). These tasks can be completed or deleted on the fly and are cleared out when a new week is started.
-* **Recurring Tasks from the Dashboard**: The same `+` form can add a task "Every <weekday>". It goes into the template for that weekday and onto that weekday in this week and next week. Pick a color for the task with the round swatches (default: no color). The time is optional. iPhone, iPad and Mac get the system time picker; other devices type the time (e.g. `8:30` or `830`), which is checked and saved as `HH:MM`. A red cross removes a chosen time, and Cancel (or Escape) closes the form without saving.
-* **Edit Tasks from the Dashboard**: The pencil next to each day's `+` turns on edit mode for that day. Tap a task to change its title, color or time, or to delete it. Changes apply to that day only; use the template editor to change every week.
-* **On-the-fly Localization**: Full English and Danish translations are supported. Language preference is saved in the user settings and dynamically updates the interface on reload.
-* **Tablet-First Design**: Optimized for tablets (such as a wall-mounted or kitchen tablet) in portrait and landscape, and built to work well on phones too. Desktop browsers are supported.
-* **Mobile Touch Support**: Customizable options for Touch-Friendly Mode (enlarging buttons and inputs, removing task radio/checkbox buttons for seamless full-row tapping) and Row-Tap Toggle (allowing you to check off tasks by tapping anywhere on their card row).
-* **Automatic Device Layout**: Detects phones and tablets (via user agent, touch support and screen size, including iPads that report a desktop user agent). Tablets and desktops show the whole week in one row of seven columns, in portrait and landscape; narrow columns switch to short day names ("Man", "Tir") with the task title on its own line. Phones show one day at a time: today first, with a swipe (or a tap on the day tabs at the top) to reach each of the next 7 days. A reload, such as after adding a task, stays on the day that was open.
-* **Days on the Dashboard**: Show this week and next week (the default), or just today, or 2 to 7 days starting today. This setting is for tablets and desktops; phones always show today with the next 7 days a swipe away.
-* **Calm Dashboard**: Each task is a small box with its color on the left edge, and a completed task turns green, a small `+` per day for quick-add, and two icon buttons (template editor and settings) in the header. Next week is folded away under its heading and remembers whether it was open on each device.
-* **Automatic Weekly Reset**: An optional setting that automatically detects a calendar ISO week transition on render and refreshes the active week with a fresh, uncompleted clone of the master template plan.
-* **Centralized HTTP Access Logging**: Transparent middleware wrapper that intercepts all request traffic (standard pages, API routes, and static assets) and logs structured entries to stdout in real-time. Displays client IP, timestamp, method, request URI, status code, status text, and response latency formatted strictly in milliseconds (`%.3fms`).
-* **Robust Docker Bind-Mount Fallback**: Employs safe, atomic temporary file swaps for database writes. If the atomic swap fails (e.g. `device or resource busy` due to single-file bind mounts in Docker or Podman), the database gracefully falls back to opening, truncating, and writing to `plan.json` directly.
-* **Zero-Configuration Database**: Uses a plain-text `plan.json` file. If the file does not exist, the server automatically initializes it with a default structure.
+### The dashboard
+
+* **Small tasks, not appointments**: each day lists its tasks as small boxes with the task's color on the left edge. Tick a task off and the box turns green. Tasks are sorted by time (tasks without a time come first), and one-off tasks are listed below the template tasks under an **Ad-hoc** divider.
+* **This week and next week**: by default the dashboard shows this week, Monday to Sunday, with next week folded away under its heading. Each device remembers whether next week was open. Today is highlighted, and the week number and dates can be shown.
+* **Days on the dashboard**: instead of the two weeks, show just today, or 2 to 7 days starting today (running into next week when needed). This setting is for tablets and desktops; phones always use the one-day view below.
+* **Add a task from the dashboard**: the `+` on each day opens a small form. Choose **Only this day** for a one-off task, or **Every <weekday>** for a task that repeats. A repeating task goes into the template for that weekday and onto that weekday in this week and next week. Pick a color with the round swatches (default: no color). The time (**Tid (valgfri)** / **Time (optional)**) can be left empty. iPhone, iPad and Mac get the system time picker; other devices type the time (e.g. `8:30` or `830`), which is checked and saved as `HH:MM`. A red × removes a chosen time, and **Cancel** (or Escape) closes the form without saving.
+* **Edit tasks from the dashboard**: the pencil next to each day's `+` turns on edit mode for that day. Tap a task to change its title, color or time, or to delete it. Changes apply to that day only; use the template editor to change every week. One-off tasks also have a small × to delete them straight away.
+* **Calm header**: the page title on the left and two icon buttons on the right, for the template editor and settings.
+
+### Devices and the phone design
+
+Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait or landscape), must work well on phones, and also works in desktop browsers. The device type is detected from the user agent, touch support and screen size, including iPads that report a desktop user agent.
+
+* **Tablets and desktops** show the whole week in one row of seven columns, in portrait and landscape. Narrow columns switch to short day names ("Man", "Tir") and put the task title on its own line.
+* **Phones** show one day at a time, filling the screen. Today comes first, and the next 7 days are a swipe away. A row of day tabs at the top (**I dag** / **Today**, then short day names with the day of the month) shows where you are; tap a tab to jump to that day. Adding, ticking off and editing tasks work as on a tablet. A reload, such as after adding a task, stays on the day that was open; opening the page again starts on today.
+* **Touch options** in the settings: *Touch-friendly mode* enlarges buttons and inputs and hides the task checkboxes, and *Row-tap toggle* ticks a task off when you tap anywhere on its box.
+
+### Template and weeks
+
+* **Master template**: the template editor (pencil icon in the header) holds the standard week of repeating tasks, with time, title and color. A task can be copied to other weekdays. Saving the template rebuilds both weeks from it while keeping one-off tasks; template tasks in both weeks start over as not done, and edits made to them on the dashboard are replaced.
+* **New weeks**: when a new ISO week starts, next week becomes this week (with its one-off tasks and anything already ticked off) and a fresh next week is made from the template. If more than a week has passed, both weeks are made from the template.
+* **Automatic weekly reset** (optional setting): on a new week, both weeks are rebuilt from the template instead of moving next week forward.
+
+### Under the hood
+
+* **Danish and English**: the whole interface is in Danish (default) and English. The language is a setting.
+* **Access log**: every request (pages, API calls and static files) is logged to stdout with client IP, time, method, URI, status and latency in milliseconds (`%.3fms`).
+* **One JSON file**: everything is stored in `plan.json`. If the file is missing or empty, the server creates it with a default plan. Writes are atomic (temporary file and rename). If the rename fails, for example with `device or resource busy` on a single-file bind mount in Docker or Podman, it writes `plan.json` directly instead.
+* **LAN only**: there is no login. Anyone on the local network can use and change the plan, so don't expose it to the internet.
 
 ## Technical Stack
 
-* **Backend**: Go (standard library `net/http`, `html/template`, and `encoding/json` are used exclusively).
-* **Frontend**: Responsive Vanilla HTML and CSS (no build steps, bundlers, or CSS frameworks) and Vanilla JS for asynchronous updates (AJAX) and layout controls.
-* **Database**: Atomic, single-file JSON storage (`plan.json`) with periodic state saving and memory caching.
+* **Backend**: Go standard library only (`net/http`, `html/template`, `encoding/json`). No third-party modules.
+* **Frontend**: server-rendered HTML, plain CSS and plain JavaScript (`fetch` calls for ticking off, adding and editing tasks). No build step, bundler or framework.
+* **Database**: one JSON file (`plan.json`), kept in memory and written atomically on every change.
 
 ## Project Structure
 
 ```text
 ugeplanen/
-├── main.go              # Core server, routing, endpoints, and persistence logic
-├── main_test.go         # Unit and template rendering tests
-├── plan.json            # JSON database (automatically generated on first run)
+├── main.go                  # Server: types, translations, persistence, week logic, HTTP handlers
+├── main_test.go             # Unit, handler and template rendering tests
+├── plan.json                # JSON database (created on first run, git-ignored)
 ├── templates/
-│   ├── dashboard.html   # Main calendar dashboard grid
-│   ├── settings.html    # Configuration editor (layout, language, touch modes)
-│   └── manage_templates.html # Master week template schedule editor
-└── static/
-    ├── css/
-    │   └── style.css    # Layout, variables, and responsive styling rules
-    └── js/
-        └── app.js       # Core frontend scripts, settings storage, and AJAX handlers
+│   ├── dashboard.html       # Dashboard: week grid for tablets/desktops and the one-day phone view
+│   ├── settings.html        # Settings page
+│   └── manage_templates.html # Master template editor
+├── static/
+│   ├── css/style.css        # All styling (light/dark, tablet, phone, touch modes)
+│   └── js/app.js            # Device detection, phone swipe, quick-add, edit mode, settings and template editor
+├── Dockerfile               # Multi-arch container image
+├── .github/workflows/       # CI, dev image on main, releases on version tags
+└── .agents/skills/          # Playbooks for coding agents (see AGENTS.md)
 ```
 
 ## Getting Started
@@ -61,9 +77,9 @@ ugeplanen/
    cd ugeplanen
    ```
 
-2. Run the application:
+2. Run the application from the repository root (the server reads `templates/` and `static/` from the current directory):
    ```bash
-   go run main.go
+   go run .
    ```
 
 3. Open your web browser and navigate to:
@@ -78,10 +94,16 @@ The application binds to all available network interfaces (`0.0.0.0`), allowing 
 To build a compiled, production-ready binary with zero dependencies:
 
 ```bash
-go build -o ugeplanen main.go
+go build -o ugeplanen .
 ```
 
-You can then copy and run the `ugeplanen` binary on your target machine.
+Copy the `ugeplanen` binary together with the `templates/` and `static/` folders, and start it from the folder that contains them. Prebuilt binaries for Linux (amd64, arm64, armv7), Windows and macOS are attached to each [GitHub release](https://github.com/baqqer/Ugeplanen/releases).
+
+`plan.json` is created in the current directory. Set `PLAN_PATH` to keep it somewhere else:
+
+```bash
+PLAN_PATH=/var/lib/ugeplanen/plan.json ./ugeplanen
+```
 
 ## Running with Docker or Podman
 
@@ -174,7 +196,7 @@ docker build -t ugeplanen .    # or: podman build -t ugeplanen .
 
 ## Data Schema
 
-The entire state is maintained in `plan.json` in the working directory:
+The entire state is kept in `plan.json` (in the working directory, or at `PLAN_PATH`):
 
 ```json
 {
@@ -195,27 +217,33 @@ The entire state is maintained in `plan.json` in the working directory:
     "monday": {
       "day_name_da": "Mandag",
       "day_name_en": "Monday",
-      "tasks": []
+      "tasks": [
+        { "id": "task_monday_1765700000000000000_0", "time": "07:30", "title": "Brush teeth", "done": false, "color": "blue" },
+        { "id": "task_monday_1765700000000000001_0", "time": "", "title": "Water the plants", "done": true, "color": "default", "adhoc": true }
+      ]
     },
     ...
   },
-  "template_plan": {
-    "monday": {
-      "day_name_da": "Mandag",
-      "day_name_en": "Monday",
-      "tasks": []
-    },
-    ...
-  },
-  "last_week_num": 27
+  "next_week_plan": { ... },
+  "template_plan": { ... },
+  "last_week_num": 51
 }
 ```
+
+* `week_plan` is this week, `next_week_plan` is next week and `template_plan` is the master template. All three have the same seven days.
+* `time` is empty or `HH:MM`. `color` is one of `default` (no color), `red`, `green`, `blue`, `yellow` or `purple`. `adhoc: true` marks a one-off task added on the dashboard.
+* `days_shown` is `0` for this week and next week, or `1` to `7` for that many days starting today.
+* `last_week_num` is the ISO week last seen, used to detect a new week.
+* Older files are repaired on load: missing day names, a missing `next_week_plan` and other gaps are filled in.
 
 ## Known Issues / TODO
 
 Open bugs and planned improvements. Add an entry when you find a problem you are not fixing right away. Remove it in the change that fixes it. Tablet issues come first because tablets are the primary target.
 
 * **"Phone layout" setting no longer affects phones**: phones now always get the one-day swipe view, so the vertical/horizontal phone layout setting only changes narrow desktop browser windows. Remove or rename it.
+* **Saving the template clears done marks**: saving the template editor rebuilds template tasks in both weeks, so tasks already ticked off this week become not done again, and dashboard edits to them are lost. Only one-off tasks are kept as they were.
+* **One-off tasks land in the wrong week after a reset on a new week**: with *Automatic weekly reset* on, or when more than a week has passed, a new week rebuilds both weeks in place and keeps their one-off tasks. Last week's one-off tasks then stay in this week, and one-off tasks added for next week stay in next week instead of moving to this week.
+* **No button for `/reset-week`**: the route that resets this week from the template has no link in the UI.
 
 ## Testing
 

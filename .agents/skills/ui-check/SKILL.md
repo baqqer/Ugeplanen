@@ -48,7 +48,7 @@ Checks:
 
 - the page returns 200, with no console errors, uncaught JS errors, failed requests or 4xx/5xx responses
 - `<html lang>` matches the selected language
-- on phones: `body.is-mobile` is set and the header `.controls` stack vertically (`flex-direction: column`)
+- on phones: `body.is-mobile` is set and the header `.controls` stay in one row next to the title (`flex-direction: row`)
 - on tablets and phones in touch-friendly mode: no tap target (buttons, links, inputs, selects, checkbox labels) is smaller than 40px
 - on tablets: `body.is-tablet` is set, `body.is-mobile` is not, and the header `.controls` stay in a row; on desktop neither class is set
 - the report's **Notes** section records which device class each device got

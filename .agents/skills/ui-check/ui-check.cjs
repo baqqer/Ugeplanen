@@ -53,6 +53,8 @@ const DAY_NAMES = {
   sunday: ['Søndag', 'Sunday'],
 };
 const ESCAPE_TITLE = '<b>escape-test</b>';
+// Next week is folded away by default; open it so screenshots and interactions can see it.
+const OPEN_NEXT_WEEK = () => { try { localStorage.setItem('ugeplanen.nextWeekOpen', '1'); } catch (e) {} };
 const LONG_TITLE = 'A very long task title that should wrap nicely inside the day card without overflowing the layout on narrow screens';
 
 const DEFAULT_SETTINGS = {
@@ -168,8 +170,8 @@ async function checkPage(page, where, { kind, vpName, language, isDashboard, tou
   }
   if (kind === 'phone') {
     if (!result.isMobileClass) issue(where, 'body.is-mobile was not set on a phone');
-    if (result.controlsDirection && result.controlsDirection !== 'column') {
-      issue(where, `.controls flex-direction is "${result.controlsDirection}" on mobile, expected "column"`);
+    if (result.controlsDirection && result.controlsDirection !== 'row') {
+      issue(where, `.controls flex-direction is "${result.controlsDirection}" on mobile, expected "row"`);
     }
   }
   if (touchMode && kind !== 'desktop' && result.smallTargets.length) {
@@ -219,6 +221,7 @@ async function runMatrix(browser) {
       for (const vp of viewports) {
         for (const scheme of schemes) {
           const context = await browser.newContext({ ...vp.context, colorScheme: scheme });
+          await context.addInitScript(OPEN_NEXT_WEEK);
           const page = await context.newPage();
           const whereRef = { where: '' };
           watchPage(page, whereRef);
@@ -245,6 +248,7 @@ async function runInteractions(browser, planPath) {
   await saveSettings({ language: 'da' });
   // Run on the primary target device, with taps instead of mouse clicks.
   const context = await browser.newContext({ ...devices['iPad (gen 7) landscape'] });
+  await context.addInitScript(OPEN_NEXT_WEEK);
   const page = await context.newPage();
   const whereRef = { where: 'interactions' };
   watchPage(page, whereRef);

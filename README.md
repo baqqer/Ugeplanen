@@ -14,7 +14,8 @@ Ugeplanen is a lightweight, self-contained weekly calendar and task planner desi
 * **On-the-fly Localization**: Full English and Danish translations are supported. Language preference is saved in the user settings and dynamically updates the interface on reload.
 * **Tablet-First Design**: Optimized for tablets (such as a wall-mounted or kitchen tablet) in portrait and landscape, and built to work well on phones too. Desktop browsers are supported.
 * **Mobile Touch Support**: Customizable options for Touch-Friendly Mode (enlarging buttons and inputs, removing task radio/checkbox buttons for seamless full-row tapping) and Row-Tap Toggle (allowing you to check off tasks by tapping anywhere on their card row).
-* **Automatic Device Layout**: Detects phones and tablets (via user agent, touch support and screen size, including iPads that report a desktop user agent). Phones stack the dashboard action buttons vertically at full width. Tablets keep the header on one row and use the desktop/tablet column layout in both portrait and landscape.
+* **Automatic Device Layout**: Detects phones and tablets (via user agent, touch support and screen size, including iPads that report a desktop user agent). Tablets and desktops show the whole week in one row of seven columns, in portrait and landscape; narrow columns switch to short day names ("Man", "Tir") with the task title on its own line. Phones show the week as a list (or a swipeable row).
+* **Calm Dashboard**: Plain task rows with the task color as a thin bar, a small `+` per day for quick-add, and two icon buttons (template editor and settings) in the header. Next week is folded away under its heading and remembers whether it was open on each device.
 * **Automatic Weekly Reset**: An optional setting that automatically detects a calendar ISO week transition on render and refreshes the active week with a fresh, uncompleted clone of the master template plan.
 * **Centralized HTTP Access Logging**: Transparent middleware wrapper that intercepts all request traffic (standard pages, API routes, and static assets) and logs structured entries to stdout in real-time. Displays client IP, timestamp, method, request URI, status code, status text, and response latency formatted strictly in milliseconds (`%.3fms`).
 * **Robust Docker Bind-Mount Fallback**: Employs safe, atomic temporary file swaps for database writes. If the atomic swap fails (e.g. `device or resource busy` due to single-file bind mounts in Docker or Podman), the database gracefully falls back to opening, truncating, and writing to `plan.json` directly.
@@ -206,17 +207,7 @@ The entire state is maintained in `plan.json` in the working directory:
 
 Open bugs and planned improvements. Add an entry when you find a problem you are not fixing right away. Remove it in the change that fixes it. Tablet issues come first because tablets are the primary target.
 
-### Tablet
-- [ ] **The week grid wraps on tablets.** Days wrap 5+2 in landscape (1080px), 4+3 in portrait (810px) and 3+3+1 on a 712px Android tablet instead of showing the full week in one row. Long titles wrap into narrow columns.
-- [ ] **Small tap targets in touch-friendly mode** (under 40px): the dashboard `+` quick-add (32px) and the ad-hoc delete `x` (34px), the settings checkbox labels (about 24px tall), and the template editor Copy, Delete and Add buttons (38px).
-
-### Phone
-- [ ] **The template editor scrolls horizontally in touch-friendly mode.** On a 390px-wide phone, `table.edit-tasks-table` is 20px (Danish) or 5px (English) wider than the screen.
-- [ ] **The template editor's title field is too narrow.** Only 2–3 characters are visible ("Mo", "Aft"), and the color select is under 40px wide.
-
-### Translations
-- [ ] **The template editor's Copy and Delete buttons are always in English**, including on Danish pages.
-- [ ] **Hardcoded strings in `app.js`:** the ad-hoc delete confirmation is always in English. The "no tasks" text shown after deleting a day's last ad-hoc task is always in Danish.
+None right now.
 
 ## Testing
 

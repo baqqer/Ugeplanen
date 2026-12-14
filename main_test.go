@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"html/template"
 	"log"
 	"net/http"
@@ -127,7 +128,7 @@ func TestTemplates(t *testing.T) {
 	}
 
 	// Test dashboard.html
-	tmplDashboard, err := template.New("dashboard.html").Funcs(funcMap).ParseFiles("templates/dashboard.html")
+	tmplDashboard, err := parsePage("dashboard.html", funcMap)
 	if err != nil {
 		t.Fatalf("Failed to parse dashboard.html: %v", err)
 	}
@@ -146,7 +147,7 @@ func TestTemplates(t *testing.T) {
 	}
 
 	// Test settings.html
-	tmplSettings, err := template.New("settings.html").Funcs(funcMap).ParseFiles("templates/settings.html")
+	tmplSettings, err := parsePage("settings.html", funcMap)
 	if err != nil {
 		t.Fatalf("Failed to parse settings.html: %v", err)
 	}
@@ -197,7 +198,7 @@ func TestMobileTouchSettings(t *testing.T) {
 		},
 	}
 
-	tmplSettings, err := template.New("settings.html").Funcs(funcMap).ParseFiles("templates/settings.html")
+	tmplSettings, err := parsePage("settings.html", funcMap)
 	if err != nil {
 		t.Fatalf("Failed to parse settings.html: %v", err)
 	}
@@ -252,7 +253,7 @@ func TestTouchFriendlyModeRadioRemoval(t *testing.T) {
 		},
 	}
 
-	tmplDash, err := template.New("dashboard.html").Funcs(funcMap).ParseFiles("templates/dashboard.html")
+	tmplDash, err := parsePage("dashboard.html", funcMap)
 	if err != nil {
 		t.Fatalf("Failed to parse dashboard.html: %v", err)
 	}
@@ -304,7 +305,7 @@ func TestWeekNumberPlacement(t *testing.T) {
 		},
 	}
 
-	tmplDash, err := template.New("dashboard.html").Funcs(funcMap).ParseFiles("templates/dashboard.html")
+	tmplDash, err := parsePage("dashboard.html", funcMap)
 	if err != nil {
 		t.Fatalf("Failed to parse dashboard.html: %v", err)
 	}
@@ -823,7 +824,7 @@ func TestDashboardDaysShownRendering(t *testing.T) {
 		"getDayIndex": getDayIndex,
 		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
 	}
-	tmpl, err := template.New("dashboard.html").Funcs(funcMap).ParseFiles("templates/dashboard.html")
+	tmpl, err := parsePage("dashboard.html", funcMap)
 	if err != nil {
 		t.Fatalf("Failed to parse dashboard.html: %v", err)
 	}
@@ -994,7 +995,7 @@ func TestDashboardQuickAddForm(t *testing.T) {
 		"getDayIndex": getDayIndex,
 		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
 	}
-	tmpl, err := template.New("dashboard.html").Funcs(funcMap).ParseFiles("templates/dashboard.html")
+	tmpl, err := parsePage("dashboard.html", funcMap)
 	if err != nil {
 		t.Fatalf("Failed to parse dashboard.html: %v", err)
 	}
@@ -1261,5 +1262,48 @@ func TestAddQuickTaskRecurringLinksCopies(t *testing.T) {
 	}
 	if tplTask.TemplateID != "" || tpl.Title != "Read" {
 		t.Errorf("template task should not link to anything, got %+v", tplTask)
+	}
+}
+
+func TestFooterOnEveryPage(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": func(key string) int { return getDayIndex(key) },
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "Jun 29" },
+	}
+
+	oldVersion := version
+	version = "v9.8.7"
+	defer func() { version = oldVersion }()
+
+	year := fmt.Sprintf("Ugeplanen &copy; %d Donkey.dk", time.Now().Year())
+	for _, lang := range []string{"da", "en"} {
+		data := TemplateData{
+			Language: lang,
+			Trans:    translations[lang],
+			State:    AppState{Settings: Settings{Language: lang}},
+		}
+		for _, page := range []string{"dashboard.html", "settings.html", "manage_templates.html"} {
+			tmpl, err := parsePage(page, funcMap)
+			if err != nil {
+				t.Fatalf("parse %s: %v", page, err)
+			}
+			var buf bytes.Buffer
+			if err := tmpl.Execute(&buf, data); err != nil {
+				t.Fatalf("execute %s (%s): %v", page, lang, err)
+			}
+			out := buf.String()
+			for _, want := range []string{
+				`<footer class="site-footer">`,
+				year,
+				`<span class="footer-version" title="Version">v9.8.7</span>`,
+				`href="https://github.com/baqqer/Ugeplanen"`,
+				`aria-label="` + translations[lang]["footer_github"] + `"`,
+			} {
+				if !strings.Contains(out, want) {
+					t.Errorf("%s (%s): footer is missing %q", page, lang, want)
+				}
+			}
+		}
 	}
 }

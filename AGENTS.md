@@ -23,6 +23,7 @@ templates/              # html/template pages, parsed from disk on every request
   dashboard.html        #   "/"          – week grid (tablet/desktop) + one-day phone view, "daycard" sub-template
   settings.html         #   "/settings"  – settings form
   manage_templates.html #   "/templates" – master template editor
+  footer.html           #   shared page footer partial (version, copyright, GitHub link)
 static/                 # Served as-is under /static/ (no build step)
   css/style.css         #   All styling (CSS variables, light/dark, responsive, touch modes)
   js/app.js             #   All client JS (device detection, phone swipe, quick-add, edit mode, settings, template editor)
@@ -92,8 +93,9 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 ### Templates, translations and frontend
 
 - Every page gets `TemplateData` from `getTemplateData()`: `.Language`, `.State`, `.Trans` (UI strings for the active language), `.Weeks`, `.CurrentDay`, `.CurrentWeekNum`, `.DayKeys`.
-- Template funcs: `getDayName`, `getDayIndex`, `getDayDate`. `TemplateData` methods used by templates: `UpcomingDays` (the `days_shown` view), `PhoneDays` (today + 7), `DaysShownChoices`, `TaskColors`; `WeekRenderData.Cards` gives a week's `DayCard`s.
+- Template funcs: `getDayName`, `getDayIndex`, `getDayDate`. `TemplateData` methods used by templates: `UpcomingDays` (the `days_shown` view), `PhoneDays` (today + 7), `DaysShownChoices`, `TaskColors`, and `Version`, `Year`, `RepoURL` for the footer; `WeekRenderData.Cards` gives a week's `DayCard`s.
 - The dashboard renders every day through the `daycard` sub-template (`{{ define "daycard" }}` in `dashboard.html`), fed a `DayCard` (`Key`, `Day`, `WeekTarget`, `OffsetDays`, `IsToday`, `IDPrefix`, `Root`). Use it for any new day view rather than duplicating markup. `DayCard.EveryDay` fills the day name into translations like `add_task_every`; `DayOfMonth` feeds the phone tabs.
+- Every page ends with the shared footer (`{{ template "footer" . }}`, defined in `templates/footer.html`): copyright with the current year, `main.version` and a GitHub link. Handlers and tests parse a page with `parsePage(name, funcMap)`, which adds `footer.html`; a new page must use it too.
 - UI strings live in the `translations` map in `main.go` and are used as `{{ index .Trans "key" }}`. Strings JS needs are passed through `data-*` attributes (e.g. `data-success-msg`).
 - `app.js` detects the device from the user agent, touch support and screen size: phones get `body.is-mobile`, tablets get `body.is-tablet` (never `is-mobile`), desktop gets neither. Tablets use the desktop/tablet layout setting at every width. Templates add `touch-friendly` and `row-tap-toggle` body classes from settings. CSS changes behavior based on these classes.
 - **Phone design** (`body.is-mobile`): CSS hides the week sections and shows `#week-phone`: a row of `.phone-day-tab` buttons ("I dag"/"Today", then short day name + day of month) above `.phone-day-track`, a horizontal CSS scroll-snap track with one full-width day card per day. `app.js` keeps the active tab in step with the scroll position, scrolls to a day when its tab is tapped, and stores the open day in `sessionStorage` (`ugeplanen.phoneDay`) so a reload stays on it; a fresh visit starts on today. The `mobile_layout` setting no longer affects phones (known issue).
@@ -125,7 +127,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 
 ## Releases
 
-Pushing a tag `v*` runs `release.yml`: the gofmt check, vet and tests (same as CI), then cross-compiled archives (linux amd64/arm64/armv7, windows amd64, darwin arm64) attached to a GitHub release, and a multi-arch image pushed to `ghcr.io/baqqer/ugeplanen`. Tags containing `-` (pre-releases) do not update `latest`. The tag is stamped into `main.version` (binaries via `-ldflags -X`, the image via the `VERSION` build arg) and logged at startup; local builds report `dev`. Do not create tags or releases unless asked.
+Pushing a tag `v*` runs `release.yml`: the gofmt check, vet and tests (same as CI), then cross-compiled archives (linux amd64/arm64/armv7, windows amd64, darwin arm64) attached to a GitHub release, and a multi-arch image pushed to `ghcr.io/baqqer/ugeplanen`. Tags containing `-` (pre-releases) do not update `latest`. The tag is stamped into `main.version` (binaries via `-ldflags -X`, the image via the `VERSION` build arg), logged at startup and shown in the page footer; `:dev` images report `dev-<short sha>` and local builds report `dev`. Do not create tags or releases unless asked.
 
 ## Skills
 

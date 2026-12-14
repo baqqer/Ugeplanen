@@ -246,6 +246,8 @@ var translations = map[string]map[string]string{
 		"days_shown_n":               "dage fra i dag",
 		"days_shown_phone_hint":      "Telefoner viser altid i dag. Swipe for at se de næste 7 dage.",
 		"phone_days_label":           "Vælg dag",
+		"footer_version":             "Version",
+		"footer_github":              "Kildekoden på GitHub",
 	},
 	"en": {
 		"title":                      "Ugeplanen",
@@ -331,6 +333,8 @@ var translations = map[string]map[string]string{
 		"days_shown_n":               "days from today",
 		"days_shown_phone_hint":      "Phones always show today. Swipe to see the next 7 days.",
 		"phone_days_label":           "Choose day",
+		"footer_version":             "Version",
+		"footer_github":              "Source code on GitHub",
 	},
 }
 
@@ -887,6 +891,27 @@ type TemplateData struct {
 // TaskColors lists the task colors for templates, in the order they are offered.
 func (TemplateData) TaskColors() []string { return taskColors }
 
+// repoURL is the project's GitHub repository, linked from the page footer.
+const repoURL = "https://github.com/baqqer/Ugeplanen"
+
+// Version is the build version shown in the page footer.
+func (TemplateData) Version() string { return version }
+
+// Year is the current year, for the footer's copyright line.
+func (TemplateData) Year() int { return time.Now().Year() }
+
+// RepoURL is the GitHub repository linked from the page footer.
+func (TemplateData) RepoURL() string { return repoURL }
+
+// parsePage parses one page from templates/ together with the shared
+// footer.html partial that every page includes with {{ template "footer" . }}.
+func parsePage(name string, funcs template.FuncMap) (*template.Template, error) {
+	return template.New(name).Funcs(funcs).ParseFiles(
+		filepath.Join("templates", name),
+		filepath.Join("templates", "footer.html"),
+	)
+}
+
 func getTemplateData() TemplateData {
 	stateMu.RLock()
 	defer stateMu.RUnlock()
@@ -1222,9 +1247,7 @@ func main() {
 		// Check and trigger calendar week transition resets if applicable
 		checkWeekTransition()
 
-		tmpl, err := template.New("dashboard.html").Funcs(funcMap).ParseFiles(
-			filepath.Join("templates", "dashboard.html"),
-		)
+		tmpl, err := parsePage("dashboard.html", funcMap)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("Template error: %v", err), http.StatusInternalServerError)
 			return
@@ -1239,9 +1262,7 @@ func main() {
 
 	// Application Settings Page Handler
 	http.HandleFunc("/settings", func(w http.ResponseWriter, r *http.Request) {
-		tmpl, err := template.New("settings.html").Funcs(funcMap).ParseFiles(
-			filepath.Join("templates", "settings.html"),
-		)
+		tmpl, err := parsePage("settings.html", funcMap)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("Template error: %v", err), http.StatusInternalServerError)
 			return
@@ -1256,9 +1277,7 @@ func main() {
 
 	// Edit Standard Template Page Handler
 	http.HandleFunc("/templates", func(w http.ResponseWriter, r *http.Request) {
-		tmpl, err := template.New("manage_templates.html").Funcs(funcMap).ParseFiles(
-			filepath.Join("templates", "manage_templates.html"),
-		)
+		tmpl, err := parsePage("manage_templates.html", funcMap)
 		if err != nil {
 			http.Error(w, fmt.Sprintf("Template error: %v", err), http.StatusInternalServerError)
 			return

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "settings" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=17">
+  <link rel="stylesheet" href="/static/css/style.css?v=19">
 </head>
 <body class="edit-page settings-page {{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }}">
   <div class="container">
@@ -37,7 +37,7 @@
             <option value="{{ $n }}" {{ if eq $.State.Settings.DaysShown $n }}selected{{ end }}>{{ $n }} {{ index $.Trans "days_shown_n" }}</option>
             {{ end }}
           </select>
-          <p class="settings-hint">{{ index .Trans "days_shown_phone_hint" }}</p>
+          <p class="settings-hint">{{ index .Trans "days_shown_hint" }}</p>
         </div>
         <div class="settings-field">
           <label for="settings-desktop-layout">{{ index .Trans "desktop_layout_label" }}</label>
@@ -46,13 +46,9 @@
             <option value="vertical" {{ if eq .State.Settings.DesktopLayout "vertical" }}selected{{ end }}>{{ index .Trans "layout_vertical" }}</option>
           </select>
         </div>
-        <div class="settings-field">
-          <label for="settings-mobile-layout">{{ index .Trans "mobile_layout_label" }}</label>
-          <select id="settings-mobile-layout" class="input-color">
-            <option value="vertical" {{ if eq .State.Settings.MobileLayout "vertical" }}selected{{ end }}>{{ index .Trans "layout_vertical" }}</option>
-            <option value="horizontal" {{ if eq .State.Settings.MobileLayout "horizontal" }}selected{{ end }}>{{ index .Trans "layout_horizontal" }}</option>
-          </select>
-        </div>
+        {{/* Phones and tablets use the swipe view now, so the old phone layout
+             setting has no control; it is passed through unchanged on save. */}}
+        <input type="hidden" id="settings-mobile-layout" value="{{ .State.Settings.MobileLayout }}">
       </section>
 
       <section class="settings-section">
@@ -162,6 +158,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=17"></script>
+  <script src="/static/js/app.js?v=19"></script>
 </body>
 </html>

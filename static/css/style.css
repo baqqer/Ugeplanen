@@ -257,9 +257,9 @@ details[open] > summary.week-title::before {
   transform: rotate(45deg);
 }
 
-/* Weekly grid (phones get .phone-days instead; narrow desktop windows use the phone
-   layout setting: a list or a swipeable row). Everything wider gets the
-   whole week in one row of seven columns. */
+/* Week grid: desktop browsers only (phones and tablets get .swipe-days). Wide
+   windows show the week in one row of seven columns, or as a list with the
+   desktop layout setting; windows 768px or narrower always show a list. */
 .week-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -276,80 +276,47 @@ details[open] > summary.week-title::before {
 }
 
 @media (max-width: 768px) {
-  .week-grid.mobile-horizontal {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    padding-bottom: 0.5rem;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .week-grid.mobile-horizontal .day-card {
-    min-width: 85vw;
-    scroll-snap-align: start;
-  }
-
   .container {
     padding: 1rem;
   }
 }
 
-/* Tablets (body.is-tablet, set by app.js) use the desktop/tablet layout setting at
-   every width, portrait and landscape. */
 body.is-tablet .container {
   padding: 1rem;
 }
 
-body.is-tablet .week-grid,
-body.is-tablet .week-grid.mobile-horizontal,
-body.is-tablet .week-grid.mobile-vertical {
-  display: grid;
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  gap: 0.5rem;
-  overflow-x: visible;
-  padding-bottom: 0;
-}
-
-body.is-tablet .week-grid.mobile-horizontal .day-card {
-  min-width: 0;
-}
-
-body.is-tablet .week-grid.desktop-vertical,
 .week-grid.desktop-vertical {
   grid-auto-flow: row;
   grid-template-columns: 1fr;
 }
 
-/* Phones always use the phone layout setting, also in landscape. */
-body.is-mobile .week-grid.mobile-vertical {
-  grid-auto-flow: row;
-  grid-template-columns: 1fr;
-}
-
-/* Phone view: one day fills the screen, today first. Swipe sideways (or tap a
-   tab) to reach the next seven days. Only phones (body.is-mobile) get it; they
-   don't see the week grid, and nothing else sees this. */
-.phone-days {
+/* Swipe view (phones and tablets): today first, then the next seven days in a
+   sideways scroll-snap track. As many days sit side by side as fit, at most 5:
+   a day needs about 180px on a tablet and 240px on a phone, so a phone in
+   portrait shows one day. Swipe (or tap a tab) to reach the rest. Desktop
+   browsers keep the week grid and never see this. */
+.swipe-days {
   display: none;
+  container-type: inline-size;
 }
 
-body.is-mobile .phone-days {
+body.is-mobile .swipe-days,
+body.is-tablet .swipe-days {
   display: block;
 }
 
-body.is-mobile .week-section {
+body.is-mobile .week-section,
+body.is-tablet .week-section {
   display: none;
 }
 
-.phone-day-tabs {
+.swipe-day-tabs {
   display: flex;
   gap: 0.25rem;
   margin-bottom: 0.75rem;
 }
 
-.phone-day-tab {
+.swipe-day-tab {
   flex: 1 1 0;
   min-width: 0;
   min-height: 44px;
@@ -368,7 +335,7 @@ body.is-mobile .week-section {
   -webkit-tap-highlight-color: transparent;
 }
 
-.phone-day-tab-name {
+.swipe-day-tab-name {
   font-size: 0.6875rem;
   font-weight: 600;
   white-space: nowrap;
@@ -377,29 +344,31 @@ body.is-mobile .week-section {
   max-width: 100%;
 }
 
-.phone-day-tab-date {
+.swipe-day-tab-date {
   font-size: 0.9375rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
-.phone-day-tab.is-active {
+.swipe-day-tab.is-active {
   background-color: var(--primary);
   border-color: var(--primary);
   color: rgba(255, 255, 255, 0.85);
 }
 
-.phone-day-tab.is-active .phone-day-tab-date {
+.swipe-day-tab.is-active .swipe-day-tab-date {
   color: #ffffff;
 }
 
 /* position: relative keeps absolutely positioned bits inside the cards (such as
    .visually-hidden text) clipped by the track instead of widening the page. */
-.phone-day-track {
+.swipe-day-track {
+  --swipe-cols: 1;
+  --swipe-gap: 0.75rem;
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 1rem;
+  gap: var(--swipe-gap);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
@@ -407,14 +376,41 @@ body.is-mobile .week-section {
   -webkit-overflow-scrolling: touch;
 }
 
-.phone-day-track::-webkit-scrollbar {
+.swipe-day-track::-webkit-scrollbar {
   display: none;
 }
 
-.phone-day-track > .day-card {
-  flex: 0 0 100%;
+.swipe-day-track > .day-card {
+  flex: 0 0 calc((100% - (var(--swipe-cols) - 1) * var(--swipe-gap)) / var(--swipe-cols));
   scroll-snap-align: start;
   scroll-snap-stop: always;
+}
+
+body.is-tablet .swipe-day-track {
+  --swipe-gap: 0.5rem;
+}
+
+/* Breakpoints: n days of the minimum width plus the gaps between them. */
+@container (min-width: 368px) {
+  body.is-tablet .swipe-day-track { --swipe-cols: 2; }
+}
+@container (min-width: 556px) {
+  body.is-tablet .swipe-day-track { --swipe-cols: 3; }
+}
+@container (min-width: 744px) {
+  body.is-tablet .swipe-day-track { --swipe-cols: 4; }
+}
+@container (min-width: 932px) {
+  body.is-tablet .swipe-day-track { --swipe-cols: 5; }
+}
+@container (min-width: 492px) {
+  body.is-mobile .swipe-day-track { --swipe-cols: 2; }
+}
+@container (min-width: 744px) {
+  body.is-mobile .swipe-day-track { --swipe-cols: 3; }
+}
+@container (min-width: 996px) {
+  body.is-mobile .swipe-day-track { --swipe-cols: 4; }
 }
 
 /* Day Cards */
@@ -646,25 +642,12 @@ body.is-mobile .week-section {
   min-width: 0;
 }
 
-.desktop-horizontal .task-details,
-.mobile-horizontal .task-details {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0;
-}
-
-@media (max-width: 768px) {
-  body:not(.is-tablet) .desktop-horizontal.mobile-vertical .task-details {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 0.5rem;
+@media (min-width: 769px) {
+  .desktop-horizontal .task-details {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
   }
-}
-
-body.is-mobile .mobile-vertical .task-details {
-  flex-direction: row;
-  align-items: baseline;
-  gap: 0.5rem;
 }
 
 .task-time {
@@ -1592,10 +1575,6 @@ body.touch-friendly .task-item:active {
 @media (max-width: 900px) {
   body.is-tablet .container {
     padding: 0.75rem 0.5rem;
-  }
-
-  body.is-tablet .week-grid {
-    gap: 0.375rem;
   }
 }
 

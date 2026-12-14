@@ -110,7 +110,7 @@ func (wp WeekPlan) Days() []DayWithKey {
 type Settings struct {
 	Language          string `json:"language"`            // "da" or "en"
 	DesktopLayout     string `json:"desktop_layout"`      // "horizontal" or "vertical"
-	MobileLayout      string `json:"mobile_layout"`       // "horizontal" or "vertical"
+	MobileLayout      string `json:"mobile_layout"`       // "horizontal" or "vertical"; unused since phones and tablets got the swipe view, kept so old files round-trip
 	ShowPassedDays    bool   `json:"show_passed_days"`    // true or false
 	HighlightToday    bool   `json:"highlight_today"`     // true or false
 	ShowDates         bool   `json:"show_dates"`          // true or false
@@ -223,8 +223,7 @@ var translations = map[string]map[string]string{
 		"layout_settings_header":     "Layoutindstillinger",
 		"additional_settings_header": "Flere indstillinger",
 		"supported_languages_helper": "Understøttede sprog: Dansk (da) og Engelsk (en)",
-		"desktop_layout_label":       "Layout på computer og tablet",
-		"mobile_layout_label":        "Layout på telefon",
+		"desktop_layout_label":       "Layout på computer",
 		"layout_horizontal":          "Vandret (Kolonner)",
 		"layout_vertical":            "Lodret (Liste)",
 		"show_passed_days_label":     "Vis ugedage der er passeret",
@@ -267,8 +266,8 @@ var translations = map[string]map[string]string{
 		"days_shown_weeks":           "Denne og næste uge",
 		"days_shown_today":           "Kun i dag",
 		"days_shown_n":               "dage fra i dag",
-		"days_shown_phone_hint":      "Telefoner viser altid i dag. Swipe for at se de næste 7 dage.",
-		"phone_days_label":           "Vælg dag",
+		"days_shown_hint":            "Gælder computer. Telefoner og tablets viser i dag og de næste 7 dage med swipe, så mange dage side om side som der er plads til (højst 5).",
+		"swipe_days_label":           "Vælg dag",
 		"footer_version":             "Version",
 		"footer_github":              "Kildekoden på GitHub",
 	},
@@ -325,8 +324,7 @@ var translations = map[string]map[string]string{
 		"layout_settings_header":     "Layout Settings",
 		"additional_settings_header": "Additional Settings",
 		"supported_languages_helper": "Supported languages: Danish (da) and English (en)",
-		"desktop_layout_label":       "Desktop and Tablet Layout",
-		"mobile_layout_label":        "Phone Layout",
+		"desktop_layout_label":       "Desktop Layout",
 		"layout_horizontal":          "Horizontal (Columns)",
 		"layout_vertical":            "Vertical (List)",
 		"show_passed_days_label":     "Show weekdays already passed",
@@ -369,8 +367,8 @@ var translations = map[string]map[string]string{
 		"days_shown_weeks":           "This week and next week",
 		"days_shown_today":           "Today only",
 		"days_shown_n":               "days from today",
-		"days_shown_phone_hint":      "Phones always show today. Swipe to see the next 7 days.",
-		"phone_days_label":           "Choose day",
+		"days_shown_hint":            "For desktop browsers. Phones and tablets show today and the next 7 days with swipe, as many days side by side as fit (at most 5).",
+		"swipe_days_label":           "Choose day",
 		"footer_version":             "Version",
 		"footer_github":              "Source code on GitHub",
 	},
@@ -827,11 +825,11 @@ type DayCard struct {
 	WeekTarget string // "current" or "next"
 	OffsetDays int    // 0 for this week, 7 for next week (used for the date label)
 	IsToday    bool   // today, with HighlightToday on
-	IDPrefix   string // "phone-" in the phone swipe view, so its ids differ from the week grid's
+	IDPrefix   string // "swipe-" in the phone/tablet swipe view, so its ids differ from the week grid's
 	Root       *TemplateData
 }
 
-// DayOfMonth is the card's day of the month (1-31), shown in the phone view's day tabs.
+// DayOfMonth is the card's day of the month (1-31), shown in the swipe view's day tabs.
 func (c DayCard) DayOfMonth() int {
 	idx := getDayIndex(c.Key) - 1
 	if idx < 0 {
@@ -882,15 +880,16 @@ func (td TemplateData) UpcomingDays() []DayCard {
 	return td.daysFromToday(clampDaysShown(td.State.Settings.DaysShown))
 }
 
-// phoneDaysAhead is how many days after today the phone view always offers.
-const phoneDaysAhead = 7
+// swipeDaysAhead is how many days after today the swipe view always offers.
+const swipeDaysAhead = 7
 
-// PhoneDays returns today and the next seven days for the phone view, where one
-// day fills the screen and the others are a swipe away. It ignores DaysShown.
-func (td TemplateData) PhoneDays() []DayCard {
-	cards := td.daysFromToday(1 + phoneDaysAhead)
+// SwipeDays returns today and the next seven days for the swipe view on phones
+// and tablets: as many days as fit side by side (at most 5), the rest a swipe
+// away. It ignores DaysShown.
+func (td TemplateData) SwipeDays() []DayCard {
+	cards := td.daysFromToday(1 + swipeDaysAhead)
 	for i := range cards {
-		cards[i].IDPrefix = "phone-"
+		cards[i].IDPrefix = "swipe-"
 	}
 	return cards
 }

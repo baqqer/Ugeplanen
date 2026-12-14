@@ -13,7 +13,7 @@ Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks
 
 * **Small tasks, not appointments**: each day lists its tasks as small boxes with the task's color on the left edge. Tick a task off and the box turns green. Tasks are sorted by time (tasks without a time come first), and one-off tasks are listed below the template tasks under an **Ad-hoc** divider.
 * **This week and next week**: by default the dashboard shows this week, Monday to Sunday, with next week folded away under its heading. Each device remembers whether next week was open. Today is highlighted, and the week number and dates can be shown.
-* **Days on the dashboard**: instead of the two weeks, show just today, or 2 to 7 days starting today (running into next week when needed). This setting is for tablets and desktops; phones always use the one-day view below.
+* **Days on the dashboard**: instead of the two weeks, show just today, or 2 to 7 days starting today (running into next week when needed). This setting is for desktop browsers; phones and tablets always use the swipe view below.
 * **Add a task from the dashboard**: the `+` on each day opens a small form. Choose **Only this day** for a one-off task, or **Every <weekday>** for a task that repeats. A repeating task goes into the template for that weekday and onto that weekday in this week and next week. Pick a color with the round swatches (default: no color). The time (**Tid (valgfri)** / **Time (optional)**) can be left empty. iPhone, iPad and Mac get the system time picker; other devices type the time (e.g. `8:30` or `830`), which is checked and saved as `HH:MM`. A red × removes a chosen time, and **Cancel** (or Escape) closes the form without saving.
 * **Edit tasks from the dashboard**: the pencil next to each day's `+` turns on edit mode for that day. Tap a task to change its title, color or time, or to delete it. Changes apply to that day only; use the template editor to change every week.
 * **Completion widgets**: circles in the header, as tall as the icon buttons, one per task color plus one for all tasks (a ring with every color). Each shows the percentage of today's tasks in it that are done. A circle is an outline while some are left, and fills in once they are all done; it changes as soon as a task is ticked off. Hover or a screen reader also gives the count. A color's circle only appears on days that have tasks in that color. Turn them on in Settings under **Fremskridt** / **Progress**. **Count ad-hoc tasks** decides whether one-off tasks are included (on by default).
@@ -22,12 +22,12 @@ Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks
 * **Calm header**: the page title on the left and two icon buttons on the right, for the template editor and settings.
 * **Footer on every page**: **Ugeplanen © <year> Donkey.dk** (the year follows the clock), the running version (the release tag such as `v0.0.3`, a numbered dev build such as `v0.0.4-dev.12` for `:dev` images, or `dev` for local builds). The version, with the GitHub icon, links to the source code on GitHub.
 
-### Devices and the phone design
+### Devices and the swipe view
 
 Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait or landscape), must work well on phones, and also works in desktop browsers. The device type is detected from the user agent, touch support and screen size, including iPads that report a desktop user agent.
 
-* **Tablets and desktops** show the whole week in one row of seven columns, in portrait and landscape. Narrow columns switch to short day names ("Man", "Tir") and put the task title on its own line.
-* **Phones** show one day at a time, filling the screen. Today comes first, and the next 7 days are a swipe away. A row of day tabs at the top (**I dag** / **Today**, then short day names with the day of the month) shows where you are; tap a tab to jump to that day. Adding, ticking off and editing tasks work as on a tablet. A reload, such as after adding a task, stays on the day that was open; opening the page again starts on today.
+* **Phones and tablets** show today first, with as many days side by side as fit the screen, at most 5 (an iPad shows 5 in landscape and 4 in portrait, a phone in portrait shows 1). If a task title would then not show nicely (more than 4 lines, or a word too wide for its column), one day fewer is shown, and again until every title fits. The rest of the next 7 days are a swipe away. A row of day tabs at the top (**I dag** / **Today**, then short day names with the day of the month) highlights the days on screen; tap a tab to bring that day into view. A reload, such as after adding a task, stays where you were; opening the page again starts on today.
+* **Desktop browsers** show the whole week in one row of seven columns (or as a list, with the desktop layout setting). Narrow columns switch to short day names ("Man", "Tir") and put the task title on its own line.
 * **Touch options** in the settings: *Touch-friendly mode* enlarges buttons and inputs and hides the task checkboxes, and *Row-tap toggle* ticks a task off when you tap anywhere on its box.
 
 ### Template and weeks
@@ -58,13 +58,13 @@ ugeplanen/
 ├── main_test.go             # Unit, handler and template rendering tests
 ├── plan.json                # JSON database (created on first run, git-ignored)
 ├── templates/
-│   ├── dashboard.html       # Dashboard: week grid for tablets/desktops and the one-day phone view
+│   ├── dashboard.html       # Dashboard: week grid for desktops and the swipe view for phones and tablets
 │   ├── settings.html        # Settings page
 │   ├── manage_templates.html # Master template editor
 │   └── footer.html          # Shared page footer (copyright, version linked to GitHub)
 ├── static/
 │   ├── css/style.css        # All styling (light/dark, tablet, phone, touch modes)
-│   └── js/app.js            # Device detection, phone swipe, quick-add, edit mode, settings and template editor
+│   └── js/app.js            # Device detection, swipe view, quick-add, edit mode, settings and template editor
 ├── Dockerfile               # Multi-arch container image
 ├── .github/workflows/       # CI, dev image on main, releases on version tags
 └── .agents/skills/          # Playbooks for coding agents (see AGENTS.md)
@@ -254,7 +254,7 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
 
 Open bugs and planned improvements. Add an entry when you find a problem you are not fixing right away. Remove it in the change that fixes it. Tablet issues come first because tablets are the primary target.
 
-* **"Phone layout" setting no longer affects phones**: phones now always get the one-day swipe view, so the vertical/horizontal phone layout setting only changes narrow desktop browser windows. Remove or rename it.
+None right now.
 
 ## Testing
 

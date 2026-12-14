@@ -252,8 +252,10 @@ async function runMatrix(browser) {
 async function runInteractions(browser, planPath) {
   console.log('Interactions:');
   await saveSettings({ language: 'da' });
-  // Run on the primary target device, with taps instead of mouse clicks.
-  const context = await browser.newContext({ ...devices['iPad (gen 7) landscape'] });
+  // The week grid only exists in desktop browsers now (phones and tablets get the
+  // swipe view, checked further down), so the grid actions run in desktop Safari:
+  // an Apple user agent, so the quick-add form gets the native time picker.
+  const context = await browser.newContext({ ...devices['Desktop Safari'] });
   await context.addInitScript(OPEN_NEXT_WEEK);
   const page = await context.newPage();
   const whereRef = { where: 'interactions' };
@@ -272,8 +274,8 @@ async function runInteractions(browser, planPath) {
     // The real input is visually hidden behind a custom checkmark; click what a user clicks.
     const row = page.locator('#day-next-monday .task-item').first();
     const id = await row.locator('.task-checkbox').getAttribute('data-task-id');
-    await row.locator('.checkmark').click();
-    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    // Wait and click together: a fast response can arrive before a later wait starts.
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/toggle-task')), row.locator('.checkmark').click()]);
     await sleep(200);
     const t = readPlan(planPath).next_week_plan.monday.tasks.find((x) => x.id === id);
     if (!t || !t.done) throw new Error('task not saved as done in plan.json');
@@ -362,7 +364,7 @@ async function runInteractions(browser, planPath) {
     }
     await form.locator('.task-edit-title').fill('ui-check edited');
     await form.locator('.quick-add-color:has(input[value=purple])').click();
-    await form.locator('.quick-add-time').fill('09:00'); // iPad: native time input
+    await form.locator('.quick-add-time').fill('09:00'); // Apple: native time input
     await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), form.locator('.btn-task-save').click()]);
     let plan = readPlan(planPath);
     const t = plan.next_week_plan.tuesday.tasks.find((x) => x.title === 'ui-check edited');
@@ -378,11 +380,11 @@ async function runInteractions(browser, planPath) {
     if (!plan.template_plan.tuesday.tasks.some((x) => x.title === 'ui-check recurring')) throw new Error('deleting on the dashboard changed the template');
   });
 
-  await step('time picker and clear button (iPad)', async () => {
+  await step('time picker and clear button (Apple)', async () => {
     const card = page.locator('#day-next-tuesday');
     await card.locator('.btn-toggle-quick-add').click();
     const time = card.locator('.quick-add-task-form .quick-add-time');
-    if ((await time.getAttribute('type')) !== 'time') throw new Error('iPad did not get a native time input');
+    if ((await time.getAttribute('type')) !== 'time') throw new Error('Apple browser did not get a native time input');
     if (!(await card.locator('.quick-add-task-form .quick-add-time-hint').isVisible())) throw new Error('"Tid (valgfri)" hint not shown on the empty time field');
     if (await card.locator('.quick-add-task-form .btn-clear-time').isVisible()) throw new Error('clear button shown before a time is set');
     await time.fill('07:15');
@@ -431,8 +433,7 @@ async function runInteractions(browser, planPath) {
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
     const row = page.locator('#day-next-wednesday .task-item').first();
     const id = await row.locator('.task-checkbox').getAttribute('data-task-id');
-    await row.locator('.task-title').click();
-    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/toggle-task')), row.locator('.task-title').click()]);
     await sleep(200);
     const t = readPlan(planPath).next_week_plan.wednesday.tasks.find((x) => x.id === id);
     if (!t || !t.done) throw new Error('row tap did not save task as done');
@@ -545,16 +546,16 @@ async function runInteractions(browser, planPath) {
   await context.close();
 
   // Devices other than Apple's type the time, and it is checked.
-  const android = await browser.newContext({ ...devices['Galaxy Tab S4'] });
+  const android = await browser.newContext({ ...devices['Desktop Chrome'] });
   await android.addInitScript(OPEN_NEXT_WEEK);
   const apage = await android.newPage();
   watchPage(apage, whereRef);
-  await step('typed time is checked (Android tablet)', async () => {
+  await step('typed time is checked (non-Apple browser)', async () => {
     await apage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
     const card = apage.locator('#day-next-wednesday');
     await card.locator('.btn-toggle-quick-add').click();
     const time = card.locator('.quick-add-task-form .quick-add-time');
-    if ((await time.getAttribute('type')) === 'time') throw new Error('Android got the native time input');
+    if ((await time.getAttribute('type')) === 'time') throw new Error('a non-Apple browser got the native time input');
     await card.locator('.quick-add-title').fill('ui-check typed time');
     await time.fill('25:00');
     await card.locator('.btn-quick-add').click();
@@ -571,6 +572,77 @@ async function runInteractions(browser, planPath) {
   });
   await android.close();
 
+  // Phones and tablets get the swipe view: today first, as many days side by side
+  // as fit (at most 5), today plus 7 days in all. With short titles the count comes
+  // from the width alone; a title that can't be shown nicely (more than 4 lines,
+  // or a word wider than its column) takes one day off at a time.
+  const shortTitles = seedTemplate();
+  // The long title and the escape test (one long "word") both force fewer days.
+  shortTitles.monday.tasks.forEach((t) => { if (t.title === LONG_TITLE || t.title === ESCAPE_TITLE) t.title = 'Aftensmad'; });
+  const swipeState = () => {
+    const track = document.querySelector('.swipe-day-track');
+    const box = track.getBoundingClientRect();
+    const cards = [...track.children];
+    const titles = [...track.querySelectorAll('.task-title')].filter((el) => el.getClientRects().length);
+    return {
+      shown: getComputedStyle(document.getElementById('week-swipe')).display !== 'none',
+      gridHidden: [...document.querySelectorAll('.week-section')].every((el) => getComputedStyle(el).display === 'none'),
+      total: cards.length,
+      inView: cards.filter((c) => { const b = c.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1; }).length,
+      activeTabs: document.querySelectorAll('.swipe-day-tab.is-active').length,
+      maxLines: Math.max(...titles.map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))),
+    };
+  };
+  for (const [name, dev, want] of [
+    ['iPad landscape', devices['iPad (gen 7) landscape'], 5],
+    ['iPad portrait', devices['iPad (gen 7)'], 4],
+    ['Android tablet', devices['Galaxy Tab S4'], 3],
+    ['phone', devices['iPhone 13'], 1],
+  ]) {
+    const ctx = await browser.newContext({ ...dev });
+    const spage = await ctx.newPage();
+    watchPage(spage, whereRef);
+    await step(`swipe view shows ${want} day(s) (${name})`, async () => {
+      let res = await http('POST', '/api/save-template', shortTitles);
+      if (res.status !== 200) throw new Error(`saving short titles failed: ${res.status}`);
+      await spage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+      const r = await spage.evaluate(swipeState);
+      if (!r.shown || !r.gridHidden) throw new Error('swipe view not shown instead of the week grid');
+      if (r.total !== 8) throw new Error(`swipe view has ${r.total} days, want 8`);
+      if (r.inView !== want) throw new Error(`${r.inView} days side by side, want ${want}`);
+      if (r.activeTabs !== want) throw new Error(`${r.activeTabs} tabs highlighted, want ${want}`);
+      // Tapping the last tab brings the last day on screen.
+      await spage.locator('.swipe-day-tab').last().click();
+      await sleep(800);
+      if (!(await spage.locator('.swipe-day-tab').last().evaluate((el) => el.classList.contains('is-active')))) throw new Error('last tab did not scroll its day into view');
+
+      // Back to the seed with its long titles on Monday (always within the 8 days).
+      res = await http('POST', '/api/save-template', seedTemplate());
+      if (res.status !== 200) throw new Error(`restoring the seed failed: ${res.status}`);
+      await spage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+      const l = await spage.evaluate(swipeState);
+      if (l.inView > want) throw new Error(`${l.inView} days side by side with a long title, more than ${want}`);
+      if (l.inView > 1 && l.maxLines > 4) throw new Error(`a title takes ${l.maxLines} lines with ${l.inView} days side by side`);
+      if (l.activeTabs !== l.inView) throw new Error(`${l.activeTabs} tabs highlighted for ${l.inView} days on screen`);
+      console.log(`       ${name}: ${want} day(s) with short titles, ${l.inView} with the long titles`);
+    });
+    if (name === 'iPad landscape') {
+      await step('toggle a task in the swipe view (iPad)', async () => {
+        await spage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+        // The first open task on the days on screen (today may have none).
+        const row = spage.locator('.swipe-day-track > .day-card:nth-child(-n+5) .task-item:not(.is-done)').first();
+        const cb = row.locator('.task-checkbox');
+        const [id, day, target] = [await cb.getAttribute('data-task-id'), await cb.getAttribute('data-day'), await cb.getAttribute('data-week-target')];
+        await Promise.all([spage.waitForResponse((res) => res.url().endsWith('/api/toggle-task')), row.locator('.checkmark').click()]);
+        await sleep(200);
+        const plan = readPlan(planPath);
+        const t = (target === 'next' ? plan.next_week_plan : plan.week_plan)[day].tasks.find((x) => x.id === id);
+        if (!t || !t.done) throw new Error('task not saved as done in plan.json');
+      });
+    }
+    await ctx.close();
+  }
+
   // The phone view shows one day at a time; edit a task there.
   const phone = await browser.newContext({ ...devices['iPhone 13'] });
   const ppage = await phone.newPage();
@@ -579,7 +651,7 @@ async function runInteractions(browser, planPath) {
   await step('edit a task in the phone view', async () => {
     await ppage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
     const today = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][new Date().getDay()];
-    const card = ppage.locator(`#phone-day-current-${today}`);
+    const card = ppage.locator(`#swipe-day-current-${today}`);
     await card.locator('.btn-toggle-edit').click();
     await card.locator('.task-item', { hasText: 'Morgenmad' }).click();
     const form = card.locator('.task-edit-form');

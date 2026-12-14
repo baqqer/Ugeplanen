@@ -161,6 +161,14 @@ func TestTemplates(t *testing.T) {
 	if !strings.Contains(outSettings, "Indstillinger") {
 		t.Errorf("Expected settings HTML to contain 'Indstillinger'")
 	}
+	// Phones and tablets use the swipe view, so the old phone layout setting has no
+	// control any more; its value is only passed through on save.
+	if !strings.Contains(outSettings, `<input type="hidden" id="settings-mobile-layout" value="`) {
+		t.Error("expected the phone layout value to be passed through in a hidden input")
+	}
+	if strings.Contains(outSettings, `<select id="settings-mobile-layout"`) {
+		t.Error("expected no phone layout control on the settings page")
+	}
 }
 
 func TestMobileTouchSettings(t *testing.T) {
@@ -902,7 +910,7 @@ func TestUpcomingDays(t *testing.T) {
 	}
 }
 
-func TestPhoneDays(t *testing.T) {
+func TestSwipeDays(t *testing.T) {
 	td := TemplateData{
 		Language:   "da",
 		Trans:      translations["da"],
@@ -915,9 +923,9 @@ func TestPhoneDays(t *testing.T) {
 		},
 	}
 
-	got := td.PhoneDays()
+	got := td.SwipeDays()
 	if len(got) != 8 {
-		t.Fatalf("PhoneDays returned %d days, want today and the next 7", len(got))
+		t.Fatalf("SwipeDays returned %d days, want today and the next 7", len(got))
 	}
 	want := []struct{ key, target string }{
 		{"wednesday", "current"}, {"thursday", "current"}, {"friday", "current"}, {"saturday", "current"},
@@ -927,7 +935,7 @@ func TestPhoneDays(t *testing.T) {
 		if got[i].Key != w.key || got[i].WeekTarget != w.target {
 			t.Errorf("day %d = %s/%s, want %s/%s", i, got[i].Key, got[i].WeekTarget, w.key, w.target)
 		}
-		if got[i].IDPrefix != "phone-" {
+		if got[i].IDPrefix != "swipe-" {
 			t.Errorf("day %d has IDPrefix %q, want \"phone-\"", i, got[i].IDPrefix)
 		}
 	}
@@ -937,7 +945,7 @@ func TestPhoneDays(t *testing.T) {
 
 	// Sunday reaches all the way to next Sunday.
 	td.CurrentDay = "sunday"
-	got = td.PhoneDays()
+	got = td.SwipeDays()
 	if len(got) != 8 || got[7].Key != "sunday" || got[7].WeekTarget != "next" {
 		t.Errorf("expected the phone view from Sunday to end on next Sunday, got %+v", got[len(got)-1].Key)
 	}
@@ -983,12 +991,12 @@ func TestDashboardDaysShownRendering(t *testing.T) {
 		t.Fatalf("Failed to execute dashboard.html: %v", err)
 	}
 	out := buf.String()
-	// The phone view always has its own 8 cards (id="phone-day-…"); count the grid's.
+	// The swipe view always has its own 8 cards (id="swipe-day-…"); count the grid's.
 	if n := strings.Count(out, `id="day-`); n != 2 {
 		t.Errorf("expected 2 day cards, got %d", n)
 	}
-	if n := strings.Count(out, `id="phone-day-`); n != 1+phoneDaysAhead {
-		t.Errorf("expected %d phone day cards, got %d", 1+phoneDaysAhead, n)
+	if n := strings.Count(out, `id="swipe-day-`); n != 1+swipeDaysAhead {
+		t.Errorf("expected %d swipe day cards, got %d", 1+swipeDaysAhead, n)
 	}
 	for _, id := range []string{`id="day-current-sunday"`, `id="day-next-monday"`, `data-week-target="next"`} {
 		if !strings.Contains(out, id) {

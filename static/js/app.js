@@ -175,38 +175,28 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-  // Phone view: one day at a time. Swiping scrolls the track (CSS scroll snap does
-  // the paging); the tabs follow the swipe, and tapping a tab scrolls to its day.
-  const phoneDays = document.getElementById('week-phone');
-  if (phoneDays && document.body.classList.contains('is-mobile')) {
-    const track = phoneDays.querySelector('.phone-day-track');
-    const tabs = Array.from(phoneDays.querySelectorAll('.phone-day-tab'));
+  // Swipe view (phones and tablets): CSS decides how many days fit side by side
+  // (at most 5) and scroll snap does the paging. The tabs of the days on screen are
+  // highlighted and follow the swipe; tapping a tab off screen scrolls to its day.
+  const swipeDays = document.getElementById('week-swipe');
+  const body = document.body.classList;
+  if (swipeDays && (body.contains('is-mobile') || body.contains('is-tablet'))) {
+    const track = swipeDays.querySelector('.swipe-day-track');
+    const tabs = Array.from(swipeDays.querySelectorAll('.swipe-day-tab'));
     const cards = Array.from(track.children);
-    const storeKey = 'ugeplanen.phoneDay';
-    let active = 0;
+    const storeKey = 'ugeplanen.swipeDay';
+    let first = 0;
 
-    const setActive = (index) => {
-      if (index === active || !tabs[index]) return;
-      tabs[active].classList.remove('is-active');
-      tabs[active].removeAttribute('aria-current');
-      tabs[index].classList.add('is-active');
-      tabs[index].setAttribute('aria-current', 'true');
-      active = index;
-      try {
-        sessionStorage.setItem(storeKey, String(index));
-      } catch (e) { /* storage unavailable */ }
+    // How many cards are on screen: the track width over one card plus the gap.
+    const visibleCount = () => {
+      if (cards.length < 2) return 1;
+      const step = cards[1].offsetLeft - cards[0].offsetLeft;
+      return step > 0 ? Math.max(1, Math.round((track.clientWidth + step - cards[0].offsetWidth) / step)) : 1;
     };
 
-    const scrollToDay = (index, smooth) => {
-      const card = cards[index];
-      if (!card) return;
-      track.scrollTo({ left: card.offsetLeft, behavior: smooth ? 'smooth' : 'auto' });
-      setActive(index);
-    };
-
-    // The day whose card starts closest to the track's left edge is the one shown.
-    // The track is position: relative, so offsetLeft is measured from its start.
-    track.addEventListener('scroll', () => {
+    const update = () => {
+      // The card that starts closest to the track's left edge is the first one shown.
+      // The track is position: relative, so offsetLeft is measured from its start.
       let best = 0;
       let bestDist = Infinity;
       cards.forEach((card, i) => {
@@ -216,12 +206,63 @@ document.addEventListener('DOMContentLoaded', () => {
           bestDist = dist;
         }
       });
-      setActive(best);
-    }, { passive: true });
+      first = best;
+      const last = first + visibleCount() - 1;
+      tabs.forEach((tab, i) => {
+        const on = i >= first && i <= last;
+        tab.classList.toggle('is-active', on);
+        if (on) tab.setAttribute('aria-current', 'true');
+        else tab.removeAttribute('aria-current');
+      });
+      try {
+        sessionStorage.setItem(storeKey, String(first));
+      } catch (e) { /* storage unavailable */ }
+    };
 
-    tabs.forEach((tab, i) => tab.addEventListener('click', () => scrollToDay(i, true)));
+    const scrollToDay = (index, smooth) => {
+      const card = cards[index];
+      if (!card) return;
+      track.scrollTo({ left: card.offsetLeft, behavior: smooth ? 'smooth' : 'auto' });
+    };
 
-    // A reload (e.g. after adding a task) keeps the day that was open; any other
+    // CSS picks the most days that fit by width. If a task title then can't be shown
+    // nicely (a word is wider than its column, or the title runs past
+    // MAX_TITLE_LINES lines), show one day fewer, and again, until every title fits
+    // or one day is left. All 8 days are measured, so swiping never changes the count.
+    const MAX_TITLE_LINES = 4;
+    const measure = document.createElement('canvas').getContext('2d');
+    const titleFits = (el) => {
+      if (!el.getClientRects().length) return true; // not rendered
+      const cs = getComputedStyle(el);
+      const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.35;
+      if (el.getBoundingClientRect().height > lineHeight * MAX_TITLE_LINES + 1) return false;
+      measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const width = el.clientWidth;
+      return el.textContent.split(/\s+/).every((word) => !word || measure.measureText(word).width <= width + 0.5);
+    };
+    const fitDays = () => {
+      track.style.removeProperty('--swipe-cols');
+      let cols = parseInt(getComputedStyle(track).getPropertyValue('--swipe-cols'), 10) || 1;
+      const titles = Array.from(track.querySelectorAll('.task-title'));
+      while (cols > 1 && !titles.every(titleFits)) {
+        cols -= 1;
+        track.style.setProperty('--swipe-cols', String(cols));
+      }
+      swipeDays.dataset.days = String(cols);
+    };
+
+    track.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', () => {
+      fitDays();
+      update();
+    });
+    tabs.forEach((tab, i) => tab.addEventListener('click', () => {
+      // A day already on screen stays put; one off screen is scrolled into view.
+      if (i >= first && i < first + visibleCount()) return;
+      scrollToDay(i < first ? i : i - visibleCount() + 1, true);
+    }));
+
+    // A reload (e.g. after adding a task) keeps the days that were open; any other
     // visit starts on today.
     let restore = 0;
     try {
@@ -229,7 +270,16 @@ document.addEventListener('DOMContentLoaded', () => {
       if (nav && nav.type === 'reload') restore = parseInt(sessionStorage.getItem(storeKey), 10) || 0;
       sessionStorage.removeItem(storeKey);
     } catch (e) { /* storage or timing API unavailable */ }
+    fitDays();
     if (restore > 0) scrollToDay(restore, false);
+    update();
+    // Web fonts change text widths; measure again once they are in.
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        fitDays();
+        update();
+      });
+    }
   }
 
   // Next week is folded away by default; remember the choice on this device

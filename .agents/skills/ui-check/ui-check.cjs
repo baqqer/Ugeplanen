@@ -1,0 +1,394 @@
+#!/usr/bin/env node
+// UI check for Ugeplanen: builds and starts the server against a throwaway
+// plan file, seeds it, screenshots every page across languages, viewports
+// (tablet first: it is the primary target; phones must work well too),
+// color schemes and touch modes, runs the main interactions, and reports
+// console errors, failed requests, layout problems and persistence mismatches.
+//
+// Usage (from the repository root):
+//   node .agents/skills/ui-check/ui-check.cjs [--quick] [--out DIR] [--skip-interactions]
+//
+// Requires Go and the `playwright` Node package with a Chromium browser.
+// Playwright is a local tool only; it is not a project dependency.
+// Exit code: 0 = no issues, 1 = issues found, 2 = setup failure.
+
+'use strict';
+
+const { spawn, execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+let chromium, devices;
+try {
+  ({ chromium, devices } = require('playwright'));
+} catch (e) {
+  console.error('The `playwright` package is not available. Install it outside this repo (e.g. `npm i -g playwright && npx playwright install chromium`).');
+  process.exit(2);
+}
+
+// ---------------------------------------------------------------- options --
+const args = process.argv.slice(2);
+const opt = {
+  quick: args.includes('--quick'),
+  skipInteractions: args.includes('--skip-interactions'),
+  out: (() => {
+    const i = args.indexOf('--out');
+    if (i !== -1 && args[i + 1]) return path.resolve(args[i + 1]);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    return path.join(os.tmpdir(), `ugeplanen-ui-check-${stamp}`);
+  })(),
+};
+
+const PORT = 9000; // hardcoded in main.go
+const BASE = `http://localhost:${PORT}`;
+const REPO = process.cwd();
+const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const DAY_NAMES = {
+  monday: ['Mandag', 'Monday'], tuesday: ['Tirsdag', 'Tuesday'], wednesday: ['Onsdag', 'Wednesday'],
+  thursday: ['Torsdag', 'Thursday'], friday: ['Fredag', 'Friday'], saturday: ['Lørdag', 'Saturday'],
+  sunday: ['Søndag', 'Sunday'],
+};
+const ESCAPE_TITLE = '<b>escape-test</b>';
+const LONG_TITLE = 'A very long task title that should wrap nicely inside the day card without overflowing the layout on narrow screens';
+
+const DEFAULT_SETTINGS = {
+  language: 'da', desktop_layout: 'horizontal', mobile_layout: 'vertical',
+  show_passed_days: true, highlight_today: true, show_dates: true, show_week_number: true,
+  touch_friendly_mode: false, row_tap_toggle: false, auto_reset_week: false,
+};
+
+const MIN_TOUCH_TARGET = 40; // px, smallest acceptable tap target in touch-friendly mode
+
+const issues = [];
+const notes = [];
+const screenshots = [];
+const issue = (where, msg) => { issues.push({ where, msg }); console.log(`  ISSUE [${where}] ${msg}`); };
+
+// ---------------------------------------------------------------- helpers --
+async function http(method, urlPath, body) {
+  const res = await fetch(BASE + urlPath, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+    redirect: 'manual',
+  });
+  return res;
+}
+
+async function serverUp() {
+  try { return (await fetch(BASE + '/')).ok; } catch { return false; }
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function readPlan(planPath) {
+  return JSON.parse(fs.readFileSync(planPath, 'utf8'));
+}
+
+async function saveSettings(overrides) {
+  const res = await http('POST', '/api/save', { ...DEFAULT_SETTINGS, ...overrides });
+  if (!res.ok) throw new Error(`/api/save returned ${res.status}`);
+}
+
+function seedTemplate() {
+  const plan = {};
+  DAYS.forEach((d, i) => {
+    plan[d] = {
+      day_name_da: DAY_NAMES[d][0],
+      day_name_en: DAY_NAMES[d][1],
+      tasks: [
+        { id: `seed_${d}_1`, time: '07:30', title: 'Morgenmad', done: false, color: 'green' },
+        { id: `seed_${d}_2`, time: '17:00', title: i === 0 ? LONG_TITLE : 'Aftensmad', done: false, color: ['default', 'red', 'blue', 'yellow', 'purple', 'green', 'default'][i] },
+      ],
+    };
+  });
+  plan.monday.tasks.push({ id: 'seed_monday_3', time: '', title: ESCAPE_TITLE, done: false, color: 'default' });
+  plan.sunday.tasks = []; // one empty day to show the "no tasks" state
+  return plan;
+}
+
+// ------------------------------------------------------------ page checks --
+async function checkPage(page, where, { kind, vpName, language, isDashboard, touchMode }) {
+  const lang = await page.getAttribute('html', 'lang');
+  if (lang !== language) issue(where, `<html lang> is "${lang}", expected "${language}"`);
+
+  const result = await page.evaluate((MIN) => {
+    const doc = document.documentElement;
+    const controls = document.querySelector('.controls');
+    return {
+      isMobileClass: document.body.classList.contains('is-mobile'),
+      controlsDirection: controls ? getComputedStyle(controls).flexDirection : null,
+      overflowX: doc.scrollWidth - doc.clientWidth,
+      overflowCulprit: (() => {
+        // Outermost element that extends past the right edge of the viewport.
+        const W = doc.clientWidth;
+        for (const el of document.querySelectorAll('body *')) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.right > W + 1) {
+            return `${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${[...el.classList].map((c) => '.' + c).join('')}`;
+          }
+        }
+        return null;
+      })(),
+      boldEscape: [...document.querySelectorAll('b')].some((b) => b.textContent === 'escape-test'),
+      literalEscape: document.body.innerText.includes('<b>escape-test</b>'),
+      smallTargets: (() => {
+        // Visible interactive elements smaller than the minimum tap size.
+        // Checkboxes are measured by their label, which is what gets tapped.
+        const sel = 'a.btn, button, input:not([type=checkbox]), select, label.checkbox-container';
+        const small = [];
+        for (const el of document.querySelectorAll(sel)) {
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue;
+          if (Math.min(r.width, r.height) < MIN) {
+            small.push(`${el.tagName.toLowerCase()}${[...el.classList].map((c) => '.' + c).join('')} ${Math.round(r.width)}x${Math.round(r.height)}`);
+          }
+        }
+        return small;
+      })(),
+    };
+  }, MIN_TOUCH_TARGET);
+
+  if (kind !== 'desktop') notes.push(`${vpName}: body.is-mobile ${result.isMobileClass ? 'set' : 'not set'}`);
+  if (kind === 'phone') {
+    if (!result.isMobileClass) issue(where, 'body.is-mobile was not set on a phone');
+    if (result.controlsDirection && result.controlsDirection !== 'column') {
+      issue(where, `.controls flex-direction is "${result.controlsDirection}" on mobile, expected "column"`);
+    }
+  }
+  if (touchMode && kind !== 'desktop' && result.smallTargets.length) {
+    const unique = [...new Set(result.smallTargets.map((t) => t.replace(/ \d+x\d+$/, '')))];
+    issue(where, `${result.smallTargets.length} tap target(s) under ${MIN_TOUCH_TARGET}px in touch mode: ${unique.slice(0, 6).join(', ')}${unique.length > 6 ? ', ...' : ''}`);
+  }
+  if (result.overflowX > 1) {
+    issue(where, `page scrolls horizontally by ${result.overflowX}px` + (result.overflowCulprit ? ` (widest: ${result.overflowCulprit})` : ''));
+  }
+  if (isDashboard) {
+    if (result.boldEscape) issue(where, 'task title HTML was rendered as markup (escaping broken)');
+    if (!result.literalEscape) issue(where, 'escape-test task title not shown literally');
+  }
+}
+
+function watchPage(page, whereRef) {
+  page.on('console', (msg) => { if (msg.type() === 'error') issue(whereRef.where, `console error: ${msg.text()}`); });
+  page.on('pageerror', (err) => issue(whereRef.where, `uncaught JS error: ${err.message}`));
+  page.on('requestfailed', (req) => issue(whereRef.where, `request failed: ${req.url()} (${req.failure()?.errorText})`));
+  page.on('response', (res) => { if (res.status() >= 400) issue(whereRef.where, `HTTP ${res.status()} for ${res.url()}`); });
+}
+
+// ------------------------------------------------------------ screenshots --
+async function runMatrix(browser) {
+  const languages = opt.quick ? ['da'] : ['da', 'en'];
+  const schemes = opt.quick ? ['light'] : ['light', 'dark'];
+  const modes = opt.quick ? ['default'] : ['default', 'touch'];
+  // Tablets are the primary target; phones must work well; desktop must work.
+  const viewports = [
+    { name: 'tablet-landscape', context: { ...devices['iPad (gen 7) landscape'] }, kind: 'tablet' },
+    { name: 'tablet-portrait', context: { ...devices['iPad (gen 7)'] }, kind: 'tablet' },
+    { name: 'android-tablet', context: { ...devices['Galaxy Tab S4'] }, kind: 'tablet' },
+    { name: 'phone', context: { ...devices['iPhone 13'] }, kind: 'phone' },
+    { name: 'desktop', context: { viewport: { width: 1366, height: 900 } }, kind: 'desktop' },
+  ];
+  const pages = [
+    { name: 'dashboard', path: '/', isDashboard: true },
+    { name: 'settings', path: '/settings' },
+    { name: 'templates', path: '/templates' },
+  ];
+
+  for (const language of languages) {
+    for (const mode of modes) {
+      await saveSettings({ language, touch_friendly_mode: mode === 'touch', row_tap_toggle: mode === 'touch' });
+      for (const vp of viewports) {
+        for (const scheme of schemes) {
+          const context = await browser.newContext({ ...vp.context, colorScheme: scheme });
+          const page = await context.newPage();
+          const whereRef = { where: '' };
+          watchPage(page, whereRef);
+          for (const p of pages) {
+            const name = `${p.name}_${language}_${vp.name}_${scheme}_${mode}`;
+            whereRef.where = name;
+            const res = await page.goto(BASE + p.path, { waitUntil: 'networkidle' });
+            if (!res || res.status() !== 200) issue(name, `page returned ${res && res.status()}`);
+            await checkPage(page, name, { kind: vp.kind, vpName: vp.name, language, isDashboard: p.isDashboard, touchMode: mode === 'touch' });
+            const file = path.join(opt.out, `${name}.png`);
+            await page.screenshot({ path: file, fullPage: true });
+            screenshots.push(file);
+          }
+          await context.close();
+        }
+      }
+    }
+  }
+}
+
+// ----------------------------------------------------------- interactions --
+async function runInteractions(browser, planPath) {
+  console.log('Interactions:');
+  await saveSettings({ language: 'da' });
+  // Run on the primary target device, with taps instead of mouse clicks.
+  const context = await browser.newContext({ ...devices['iPad (gen 7) landscape'] });
+  const page = await context.newPage();
+  const whereRef = { where: 'interactions' };
+  watchPage(page, whereRef);
+  page.on('dialog', (d) => d.accept());
+
+  const step = async (name, fn) => {
+    whereRef.where = `interaction:${name}`;
+    try { await fn(); console.log(`  ok   ${name}`); } catch (e) { issue(whereRef.where, e.message); }
+  };
+  const currentDay = (plan, day) => plan.week_plan[day].tasks;
+
+  await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+
+  await step('toggle task checkbox', async () => {
+    // The real input is visually hidden behind a custom checkmark; click what a user clicks.
+    const row = page.locator('#day-next-monday .task-item').first();
+    const id = await row.locator('.task-checkbox').getAttribute('data-task-id');
+    await row.locator('.checkmark').click();
+    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    await sleep(200);
+    const t = readPlan(planPath).next_week_plan.monday.tasks.find((x) => x.id === id);
+    if (!t || !t.done) throw new Error('task not saved as done in plan.json');
+  });
+
+  await step('quick-add ad-hoc task', async () => {
+    const card = page.locator('#day-next-tuesday');
+    await card.locator('.btn-toggle-quick-add').click();
+    await card.locator('.quick-add-time').fill('12:00');
+    await card.locator('.quick-add-title').fill('ui-check ad-hoc');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), card.locator('.btn-quick-add').click()]);
+    const t = readPlan(planPath).next_week_plan.tuesday.tasks.find((x) => x.title === 'ui-check ad-hoc');
+    if (!t || !t.adhoc) throw new Error('ad-hoc task not saved in plan.json');
+    if (!(await page.locator('#day-next-tuesday .adhoc-task-item', { hasText: 'ui-check ad-hoc' }).count())) {
+      throw new Error('ad-hoc task not shown after reload');
+    }
+  });
+
+  await step('delete ad-hoc task', async () => {
+    const item = page.locator('#day-next-tuesday .adhoc-task-item', { hasText: 'ui-check ad-hoc' });
+    await item.locator('.btn-delete-adhoc').click();
+    await page.waitForResponse((r) => r.url().endsWith('/api/delete-task'));
+    await sleep(400);
+    if (readPlan(planPath).next_week_plan.tuesday.tasks.some((x) => x.title === 'ui-check ad-hoc')) {
+      throw new Error('ad-hoc task still in plan.json after delete');
+    }
+    if (await item.count()) throw new Error('ad-hoc task still shown after delete');
+  });
+
+  await step('row tap toggles task (touch mode)', async () => {
+    await saveSettings({ language: 'da', touch_friendly_mode: true, row_tap_toggle: true });
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    const row = page.locator('#day-next-wednesday .task-item').first();
+    const id = await row.locator('.task-checkbox').getAttribute('data-task-id');
+    await row.locator('.task-title').click();
+    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    await sleep(200);
+    const t = readPlan(planPath).next_week_plan.wednesday.tasks.find((x) => x.id === id);
+    if (!t || !t.done) throw new Error('row tap did not save task as done');
+    await saveSettings({ language: 'da' });
+  });
+
+  await step('save settings page', async () => {
+    await page.goto(BASE + '/settings', { waitUntil: 'networkidle' });
+    await page.locator('label.checkbox-container:has(#settings-show-dates)').click();
+    if (await page.locator('#settings-show-dates').isChecked()) throw new Error('clicking the label did not uncheck show_dates');
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/save')),
+      page.locator('#btn-save-settings').click(),
+    ]);
+    await sleep(200);
+    const s = readPlan(planPath).settings;
+    if (s.show_dates !== false) throw new Error('show_dates not saved as false');
+    if (s.language !== 'da' || s.show_week_number !== true) throw new Error('other settings changed unexpectedly');
+    await saveSettings({ language: 'da' });
+  });
+
+  await step('save template editor unchanged (round-trip)', async () => {
+    const before = readPlan(planPath).template_plan;
+    await page.goto(BASE + '/templates', { waitUntil: 'networkidle' });
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/save-template')),
+      page.locator('#btn-save-template-form').click(),
+    ]);
+    await sleep(300);
+    const after = readPlan(planPath).template_plan;
+    for (const d of DAYS) {
+      // The editor sorts tasks by time on save, so compare contents, not order.
+      const a = before[d].tasks.map((t) => `${t.time}|${t.title}|${t.color}`).sort().join(',');
+      const b = after[d].tasks.map((t) => `${t.time}|${t.title}|${t.color}`).sort().join(',');
+      if (a !== b) throw new Error(`template for ${d} changed on save: [${a}] -> [${b}]`);
+    }
+  });
+
+  await context.close();
+}
+
+// ------------------------------------------------------------------- main --
+(async () => {
+  if (!fs.existsSync(path.join(REPO, 'main.go')) || !fs.existsSync(path.join(REPO, 'templates'))) {
+    console.error('Run this from the repository root.');
+    process.exit(2);
+  }
+  if (await serverUp()) {
+    console.error(`Something is already listening on port ${PORT}. Stop it first; this script starts its own server with a throwaway plan file.`);
+    process.exit(2);
+  }
+
+  fs.mkdirSync(opt.out, { recursive: true });
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ugeplanen-ui-'));
+  const planPath = path.join(work, 'plan.json');
+  const bin = path.join(work, 'ugeplanen');
+
+  console.log('Building server...');
+  execFileSync('go', ['build', '-o', bin, '.'], { cwd: REPO, stdio: 'inherit' });
+
+  const logFile = path.join(opt.out, 'server.log');
+  const log = fs.openSync(logFile, 'w');
+  const server = spawn(bin, [], { cwd: REPO, env: { ...process.env, PLAN_PATH: planPath }, stdio: ['ignore', log, log] });
+  let exitCode = 2;
+  try {
+    for (let i = 0; i < 50 && !(await serverUp()); i++) await sleep(100);
+    if (!(await serverUp())) throw new Error(`server did not start, see ${logFile}`);
+
+    // Seed data: a template (copied into both weeks) and one ad-hoc task.
+    let res = await http('POST', '/api/save-template', seedTemplate());
+    if (!res.ok) throw new Error(`seeding template failed: ${res.status}`);
+    res = await http('POST', '/api/add-task', { day: 'monday', time: '10:00', title: 'Ad-hoc example', week_target: 'next' });
+    if (!res.ok) throw new Error(`seeding ad-hoc task failed: ${res.status}`);
+
+    const browser = await chromium.launch();
+    try {
+      console.log('Screenshots:');
+      await runMatrix(browser);
+      console.log(`  ${screenshots.length} screenshots`);
+      if (!opt.skipInteractions) await runInteractions(browser, planPath);
+    } finally {
+      await browser.close();
+    }
+
+    const report = [
+      '# Ugeplanen UI check',
+      '',
+      `Screenshots: ${screenshots.length} in ${opt.out}`,
+      `Issues: ${issues.length}`,
+      '',
+      ...issues.map((i) => `- [${i.where}] ${i.msg}`),
+      '',
+      '## Notes',
+      '',
+      ...[...new Set(notes)].map((n) => `- ${n}`),
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(opt.out, 'report.md'), report);
+    fs.writeFileSync(path.join(opt.out, 'report.json'), JSON.stringify({ screenshots, issues, notes }, null, 2));
+    console.log(`\n${issues.length} issue(s). Report: ${path.join(opt.out, 'report.md')}`);
+    exitCode = issues.length ? 1 : 0;
+  } catch (e) {
+    console.error(`Setup failed: ${e.message}`);
+  } finally {
+    server.kill();
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+  process.exit(exitCode);
+})();

@@ -8,6 +8,7 @@ Ugeplanen is a self-hosted weekly planner for a home/family LAN. It is one Go bi
 
 - No authentication: it trusts everyone on the local network.
 - UI is bilingual: Danish (`da`, the default) and English (`en`).
+- **Target devices: optimized for tablets** (e.g. a wall-mounted or kitchen iPad/Android tablet, portrait and landscape). It **must also work well on phones**. Desktop browsers must work but are not the design target. When trade-offs conflict, tablet wins.
 - The dashboard shows **this week** and **next week**, Monday to Sunday.
 - A **template plan** (master blueprint of recurring tasks) feeds both weeks. **Ad-hoc** tasks (`adhoc: true`) are one-off tasks added on the dashboard.
 
@@ -98,12 +99,13 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 4. **Persistence:** always go through `savePlanAtomic()` and follow the locking pattern above. Do not remove the bind-mount fallback.
 5. **Logging:** all traffic goes through `loggingMiddleware`. Keep the log format, with latency as `%.3fms`.
 6. **Networking:** the server listens on `0.0.0.0:9000` for LAN use. Do not add public-internet features (auth, TLS, remote APIs) unless explicitly asked. Document anything network-facing as LAN-only.
-7. **Mobile/touch:** under `body.is-mobile`, header `.controls` buttons must stack vertically at full width. Touch-friendly mode enlarges targets and hides task checkboxes in favor of full-row tapping. Check new UI under `is-mobile`, `touch-friendly` and `row-tap-toggle`, in both light and dark mode.
+7. **Tablet first, phone-friendly:** design and check UI on tablets first (portrait and landscape, touch input), then make sure it works well on phones, then check desktop. Tap targets should be at least 40px in touch-friendly mode, and no page may scroll horizontally. On phones, header `.controls` buttons must stack vertically at full width. Touch-friendly mode enlarges targets and hides task checkboxes in favor of full-row tapping. Check new UI under `is-mobile`, `touch-friendly` and `row-tap-toggle`, in both light and dark mode (the `ui-check` skill does all of this).
 8. **Docker docs:** when documenting single-file bind mounts, say that `plan.json` must exist on the host first (`touch plan.json`) and be writable by the container's non-root user (`chmod 666 plan.json` or `-u $(id -u):$(id -g)`). Mention the `PLAN_PATH` + directory-mount alternative.
 9. **Tests:** add or update tests in `main_test.go` for behavior changes, especially persistence, migration, week transitions and template output. Template tests render the real files in `templates/`.
 10. **Docs:** keep `README.md` (features, schema, run instructions) in sync with behavior changes, and update this file when architecture or conventions change.
-11. **No AI attribution.** Never attribute commits, pull requests, issues, comments, code or docs to an AI, LLM, coding assistant or its vendor. No `Co-Authored-By` or similar trailers, no "Generated with" footers, no session links, no model or tool names. See `.agents/skills/no-ai-attribution`.
-12. **Style:** run `gofmt`. Match existing patterns (closures registered in `main()`, explicit per-day `switch`) rather than refactoring broadly as a side effect of a feature change.
+11. **Known issues:** track bugs and planned improvements in the **Known issues / TODO** list in `README.md`. Add an entry when you find a problem you are not fixing in the current change. Remove the entry in the same change that fixes it.
+12. **No AI attribution.** Never attribute commits, pull requests, issues, comments, code or docs to an AI, LLM, coding assistant or its vendor. No `Co-Authored-By` or similar trailers, no "Generated with" footers, no session links, no model or tool names. See `.agents/skills/no-ai-attribution`.
+13. **Style:** run `gofmt`. Match existing patterns (closures registered in `main()`, explicit per-day `switch`) rather than refactoring broadly as a side effect of a feature change.
 
 ## Known quirks
 
@@ -121,4 +123,5 @@ Task playbooks in `.agents/skills/`:
 - `add-api-endpoint`: add a JSON API route that follows the locking, persistence and validation conventions.
 - `add-ui-text`: add or change user-visible text with Danish and English translations.
 - `no-ai-attribution`: keep commits, PRs, comments and docs free of AI/LLM attribution.
+- `ui-check`: screenshot every page on tablets (primary), phone and desktop, in both languages, light/dark and touch mode, and click through the main actions in a headless browser. Use after UI changes.
 - `verify-change`: the checks to run before calling a change done.

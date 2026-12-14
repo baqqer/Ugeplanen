@@ -46,9 +46,10 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // --- DASHBOARD INTERACTION ---
-  // Completion widgets (header circles) count this week's tasks; a toggle on this
-  // week moves the done count of the "all" widget and of the widget for the task's color.
+  // Completion widgets (header circles) count today's tasks; a toggle on today
+  // (this week) moves the done count of the "all" widget and of the widget for the task's color.
   const completionWidgets = document.querySelector('.completion-widgets');
+  const completionToday = completionWidgets ? completionWidgets.dataset.today : '';
   const updateCompletionWidgets = (taskItem, delta) => {
     if (!completionWidgets) return;
     if (taskItem.dataset.adhoc === 'true' && completionWidgets.dataset.includeAdhoc !== 'true') return;
@@ -83,7 +84,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         taskItem.classList.remove('is-done');
       }
-      if (weekTarget === 'current') updateCompletionWidgets(taskItem, done ? 1 : -1);
+      if (weekTarget === 'current' && day === completionToday) updateCompletionWidgets(taskItem, done ? 1 : -1);
 
       try {
         const response = await fetch('/api/toggle-task', {
@@ -102,7 +103,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast('Error: ' + err.message);
         // Revert visual toggle if API call fails
         checkbox.checked = !done;
-        if (weekTarget === 'current') updateCompletionWidgets(taskItem, done ? -1 : 1);
+        if (weekTarget === 'current' && day === completionToday) updateCompletionWidgets(taskItem, done ? -1 : 1);
         if (!done) {
           taskItem.classList.add('is-done');
         } else {

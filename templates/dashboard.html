@@ -12,7 +12,7 @@
       <h1><span class="header-title-text">{{ index .Trans "title" }}</span></h1>
       <div class="controls">
         {{ with .CompletionWidgets }}
-        <div class="completion-widgets" role="list" aria-label="{{ index $.Trans "widgets_label" }}" data-include-adhoc="{{ $.State.Settings.WidgetsIncludeAdHoc }}">
+        <div class="completion-widgets" role="list" aria-label="{{ index $.Trans "widgets_label" }}" data-include-adhoc="{{ $.State.Settings.WidgetsIncludeAdHoc }}" data-today="{{ $.CurrentDay }}">
           {{ range . }}
           {{ $label := index $.Trans (printf "color_%s" .Key) }}{{ if eq .Key "all" }}{{ $label = index $.Trans "widget_all" }}{{ end }}
           {{ $info := printf "%s: %d / %d (%d%%)" $label .Done .Total .Percent }}

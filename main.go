@@ -239,8 +239,8 @@ var translations = map[string]map[string]string{
 		"adhoc":                      "Ad-hoc",
 		"this_week":                  "Denne uge",
 		"widgets_header":             "Fremskridt",
-		"widgets_hint":               "Vælg hvilke cirkler der vises øverst på forsiden. Hver viser, hvor meget af denne uges opgaver der er udført, og bliver udfyldt ved 100 %.",
-		"widgets_label":              "Udført i denne uge",
+		"widgets_hint":               "Vælg hvilke cirkler der vises øverst på forsiden. Hver viser, hvor meget af dagens opgaver der er udført, og bliver udfyldt ved 100 %.",
+		"widgets_label":              "Udført i dag",
 		"widget_all":                 "Alle opgaver",
 		"widgets_include_adhoc":      "Medregn ad-hoc-opgaver",
 		"next_week":                  "Næste uge",
@@ -331,8 +331,8 @@ var translations = map[string]map[string]string{
 		"adhoc":                      "Ad-hoc",
 		"this_week":                  "This week",
 		"widgets_header":             "Progress",
-		"widgets_hint":               "Choose which circles appear at the top of the dashboard. Each shows how much of this week's tasks are done, and fills in at 100%.",
-		"widgets_label":              "Done this week",
+		"widgets_hint":               "Choose which circles appear at the top of the dashboard. Each shows how much of today's tasks are done, and fills in at 100%.",
+		"widgets_label":              "Done today",
 		"widget_all":                 "All tasks",
 		"widgets_include_adhoc":      "Count ad-hoc tasks",
 		"next_week":                  "Next week",
@@ -942,9 +942,14 @@ func parsePage(name string, funcs template.FuncMap) (*template.Template, error) 
 // they are shown on the dashboard.
 func (TemplateData) WidgetKeys() []string { return completionWidgetKeys() }
 
-// CompletionWidgets gives the enabled completion widgets with this week's counts.
+// CompletionWidgets gives the enabled completion widgets with today's counts.
 func (td TemplateData) CompletionWidgets() []CompletionWidget {
-	return weekCompletion(td.State.WeekPlan, td.State.Settings.CompletionWidgets, td.State.Settings.WidgetsIncludeAdHoc)
+	week := td.State.WeekPlan
+	var tasks []Task
+	if day := week.DayByKey(td.CurrentDay); day != nil {
+		tasks = day.Tasks
+	}
+	return dayCompletion(tasks, td.State.Settings.CompletionWidgets, td.State.Settings.WidgetsIncludeAdHoc)
 }
 
 func getTemplateData() TemplateData {
@@ -1101,8 +1106,8 @@ func normalizeCompletionWidgets(keys []string) []string {
 	return out
 }
 
-// CompletionWidget is one completion widget on the dashboard: how many of the
-// week's tasks of one color (or of all colors, for Key "all") are done.
+// CompletionWidget is one completion widget on the dashboard: how many of
+// today's tasks of one color (or of all colors, for Key "all") are done.
 type CompletionWidget struct {
 	Key   string // "all" or a task color
 	Done  int
@@ -1117,27 +1122,25 @@ func (cw CompletionWidget) Percent() int {
 	return cw.Done * 100 / cw.Total
 }
 
-// weekCompletion counts done and total tasks in week for each widget key.
+// dayCompletion counts done and total tasks (one day's) for each widget key.
 // Ad-hoc (one-off) tasks count only when includeAdHoc is set.
-func weekCompletion(week WeekPlan, keys []string, includeAdHoc bool) []CompletionWidget {
+func dayCompletion(tasks []Task, keys []string, includeAdHoc bool) []CompletionWidget {
 	widgets := make([]CompletionWidget, 0, len(keys))
 	for _, k := range keys {
 		widgets = append(widgets, CompletionWidget{Key: k})
 	}
-	for _, d := range week.Days() {
-		for _, t := range d.Day.Tasks {
-			if t.AdHoc && !includeAdHoc {
+	for _, t := range tasks {
+		if t.AdHoc && !includeAdHoc {
+			continue
+		}
+		color := normalizeColor(t.Color)
+		for i := range widgets {
+			if widgets[i].Key != "all" && widgets[i].Key != color {
 				continue
 			}
-			color := normalizeColor(t.Color)
-			for i := range widgets {
-				if widgets[i].Key != "all" && widgets[i].Key != color {
-					continue
-				}
-				widgets[i].Total++
-				if t.Done {
-					widgets[i].Done++
-				}
+			widgets[i].Total++
+			if t.Done {
+				widgets[i].Done++
 			}
 		}
 	}

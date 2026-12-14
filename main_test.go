@@ -736,19 +736,16 @@ func TestWidgetSettingsLoad(t *testing.T) {
 	}
 }
 
-func TestWeekCompletion(t *testing.T) {
-	var week WeekPlan
-	week.Monday.Tasks = []Task{
+func TestDayCompletion(t *testing.T) {
+	tasks := []Task{
 		{Title: "a", Color: "red", Done: true},
 		{Title: "b", Color: "red"},
 		{Title: "c", Color: "", Done: true},
-	}
-	week.Friday.Tasks = []Task{
 		{Title: "d", Color: "blue", Done: true},
 		{Title: "e", Color: "red", Done: true, AdHoc: true},
 	}
 
-	got := weekCompletion(week, []string{"all", "default", "red", "green"}, true)
+	got := dayCompletion(tasks, []string{"all", "default", "red", "green"}, true)
 	want := []CompletionWidget{{"all", 4, 5}, {"default", 1, 1}, {"red", 2, 3}, {"green", 0, 0}}
 	for i := range want {
 		if got[i] != want[i] {
@@ -762,9 +759,20 @@ func TestWeekCompletion(t *testing.T) {
 		t.Errorf("expected no tasks to be 0%%, got %d", p)
 	}
 
-	got = weekCompletion(week, []string{"all", "red"}, false)
+	got = dayCompletion(tasks, []string{"all", "red"}, false)
 	if got[0] != (CompletionWidget{"all", 3, 4}) || got[1] != (CompletionWidget{"red", 1, 2}) {
 		t.Errorf("without ad-hoc: got %+v", got)
+	}
+}
+
+func TestCompletionWidgetsCountToday(t *testing.T) {
+	var week WeekPlan
+	week.Monday.Tasks = []Task{{Title: "mon", Color: "red", Done: true}}
+	week.Wednesday.Tasks = []Task{{Title: "wed", Color: "red"}, {Title: "wed2", Color: "blue", Done: true}}
+	td := TemplateData{CurrentDay: "wednesday", State: AppState{WeekPlan: week, Settings: Settings{CompletionWidgets: []string{"all", "red"}, WidgetsIncludeAdHoc: true}}}
+	got := td.CompletionWidgets()
+	if got[0] != (CompletionWidget{"all", 1, 2}) || got[1] != (CompletionWidget{"red", 0, 1}) {
+		t.Errorf("expected only Wednesday's tasks to count, got %+v", got)
 	}
 }
 

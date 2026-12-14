@@ -286,8 +286,17 @@ async function runInteractions(browser, planPath) {
     };
     const allBefore = await read('all');
     const greenBefore = await read('green');
-    const id = await page.locator('#day-current-monday .task-item.color-green:not(.is-done)').first().getAttribute('data-task-id');
-    const row = page.locator(`#day-current-monday .task-item[data-task-id="${id}"]`);
+    // The circles count today's tasks only: a task on another day must not move them.
+    const todayCard = '.day-card.is-today[id^="day-current-"]';
+    const otherId = await page.locator('.week-section .day-card:not(.is-today)[id^="day-current-"] .task-item:not(.is-done)').first().getAttribute('data-task-id');
+    const other = page.locator(`.week-section .task-item[data-task-id="${otherId}"]`);
+    await other.locator('.checkmark').click();
+    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    if ((await read('all')).done !== allBefore.done) throw new Error('a task on another day moved the circles');
+    await other.locator('.checkmark').click();
+    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    const id = await page.locator(`${todayCard} .task-item.color-green:not(.is-done)`).first().getAttribute('data-task-id');
+    const row = page.locator(`${todayCard} .task-item[data-task-id="${id}"]`);
     await row.locator('.checkmark').click();
     await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
     const allAfter = await read('all');

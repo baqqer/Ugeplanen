@@ -457,6 +457,35 @@ async function runInteractions(browser, planPath) {
     }
   });
 
+  await step('pick a color with the swatches in the template editor', async () => {
+    await page.goto(BASE + '/templates', { waitUntil: 'networkidle' });
+    const body = page.locator('#tasks-body-wednesday');
+    const row = body.locator('.task-row', { has: page.locator('.input-title[value="Morgenmad"]') });
+    if ((await row.locator('.quick-add-color input:checked').getAttribute('value')) !== 'green') {
+      throw new Error('saved color not shown as the checked swatch');
+    }
+    await row.locator('.quick-add-color:has(input[value=yellow])').click();
+    // A new row gets its own swatch group, starting at the default color
+    await page.locator('.btn-add-task[data-day=wednesday]').click();
+    const newRow = body.locator('.task-row').last();
+    if ((await newRow.locator('.quick-add-color input:checked').getAttribute('value')) !== 'default') {
+      throw new Error('a new row does not start at the default color');
+    }
+    if ((await row.locator('.quick-add-color input:checked').getAttribute('value')) !== 'yellow') {
+      throw new Error('adding a row changed another row\'s color');
+    }
+    await newRow.locator('.input-title').fill('ui-check swatch');
+    await newRow.locator('.quick-add-color:has(input[value=red])').click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/save-template')),
+      page.locator('#btn-save-template-form').click(),
+    ]);
+    await sleep(300);
+    const tasks = readPlan(planPath).template_plan.wednesday.tasks;
+    if (tasks.find((t) => t.title === 'Morgenmad').color !== 'yellow') throw new Error('changed color not saved');
+    if ((tasks.find((t) => t.title === 'ui-check swatch') || {}).color !== 'red') throw new Error('new row color not saved');
+  });
+
   await context.close();
 
   // Devices other than Apple's type the time, and it is checked.

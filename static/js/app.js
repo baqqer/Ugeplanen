@@ -553,16 +553,32 @@ document.addEventListener('DOMContentLoaded', () => {
       return 'task_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
     };
 
+    // Color swatches in a row: each row's radios get their own group name
+    let colorGroup = 0;
+    const getRowColor = (tr) => {
+      const checked = tr.querySelector('.input-color input:checked');
+      return checked ? checked.value : 'default';
+    };
+    const setRowColor = (tr, color) => {
+      const radio = tr.querySelector(`.input-color input[value="${color || 'default'}"]`)
+        || tr.querySelector('.input-color input[value="default"]');
+      if (radio) radio.checked = true;
+    };
+
     // Helper to bind events to a task row (works for initial and dynamically added rows)
     const bindRowEvents = (tr) => {
+      colorGroup += 1;
+      tr.querySelectorAll('.input-color input').forEach(radio => {
+        radio.name = `template-color-${colorGroup}`;
+      });
+
       // 1. Mark dirty on input changes
       tr.querySelectorAll('input').forEach(input => {
         input.addEventListener('input', markDirty);
       });
-      const colorSelect = tr.querySelector('.input-color');
-      if (colorSelect) {
-        colorSelect.addEventListener('change', markDirty);
-      }
+      tr.querySelectorAll('.input-color input').forEach(radio => {
+        radio.addEventListener('change', markDirty);
+      });
 
       // 2. Delete button handler
       const delBtn = tr.querySelector('.btn-delete-task');
@@ -589,7 +605,7 @@ document.addEventListener('DOMContentLoaded', () => {
           const tbody = tr.parentNode;
           const time = tr.querySelector('.input-time').value.trim();
           const title = tr.querySelector('.input-title').value.trim();
-          const color = tr.querySelector('.input-color').value;
+          const color = getRowColor(tr);
 
           if (!title) {
             return; // Don't copy blank tasks
@@ -626,8 +642,8 @@ document.addEventListener('DOMContentLoaded', () => {
       tr.dataset.color = color || 'default';
       tr.querySelector('.input-time').value = time || '';
       tr.querySelector('.input-title').value = title || '';
-      tr.querySelector('.input-color').value = color || 'default';
       bindRowEvents(tr);
+      setRowColor(tr, color);
       return tr;
     };
 
@@ -723,7 +739,7 @@ document.addEventListener('DOMContentLoaded', () => {
         tbody.querySelectorAll('.task-row').forEach(row => {
           const time = row.querySelector('.input-time').value.trim();
           const title = row.querySelector('.input-title').value.trim();
-          const color = row.querySelector('.input-color').value;
+          const color = getRowColor(row);
           const id = row.dataset.id;
           const done = row.dataset.done === 'true';
 

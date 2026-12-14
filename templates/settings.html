@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "settings" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=10">
+  <link rel="stylesheet" href="/static/css/style.css?v=12">
 </head>
 <body class="edit-page settings-page {{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }}">
   <div class="container">
@@ -37,6 +37,7 @@
             <option value="{{ $n }}" {{ if eq $.State.Settings.DaysShown $n }}selected{{ end }}>{{ $n }} {{ index $.Trans "days_shown_n" }}</option>
             {{ end }}
           </select>
+          <p class="settings-hint">{{ index .Trans "days_shown_phone_hint" }}</p>
         </div>
         <div class="settings-field">
           <label for="settings-desktop-layout">{{ index .Trans "desktop_layout_label" }}</label>
@@ -106,6 +107,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=10"></script>
+  <script src="/static/js/app.js?v=12"></script>
 </body>
 </html>

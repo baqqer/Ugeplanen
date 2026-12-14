@@ -110,6 +110,63 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
+  // Phone view: one day at a time. Swiping scrolls the track (CSS scroll snap does
+  // the paging); the tabs follow the swipe, and tapping a tab scrolls to its day.
+  const phoneDays = document.getElementById('week-phone');
+  if (phoneDays && document.body.classList.contains('is-mobile')) {
+    const track = phoneDays.querySelector('.phone-day-track');
+    const tabs = Array.from(phoneDays.querySelectorAll('.phone-day-tab'));
+    const cards = Array.from(track.children);
+    const storeKey = 'ugeplanen.phoneDay';
+    let active = 0;
+
+    const setActive = (index) => {
+      if (index === active || !tabs[index]) return;
+      tabs[active].classList.remove('is-active');
+      tabs[active].removeAttribute('aria-current');
+      tabs[index].classList.add('is-active');
+      tabs[index].setAttribute('aria-current', 'true');
+      active = index;
+      try {
+        sessionStorage.setItem(storeKey, String(index));
+      } catch (e) { /* storage unavailable */ }
+    };
+
+    const scrollToDay = (index, smooth) => {
+      const card = cards[index];
+      if (!card) return;
+      track.scrollTo({ left: card.offsetLeft, behavior: smooth ? 'smooth' : 'auto' });
+      setActive(index);
+    };
+
+    // The day whose card starts closest to the track's left edge is the one shown.
+    // The track is position: relative, so offsetLeft is measured from its start.
+    track.addEventListener('scroll', () => {
+      let best = 0;
+      let bestDist = Infinity;
+      cards.forEach((card, i) => {
+        const dist = Math.abs(card.offsetLeft - track.scrollLeft);
+        if (dist < bestDist) {
+          best = i;
+          bestDist = dist;
+        }
+      });
+      setActive(best);
+    }, { passive: true });
+
+    tabs.forEach((tab, i) => tab.addEventListener('click', () => scrollToDay(i, true)));
+
+    // A reload (e.g. after adding a task) keeps the day that was open; any other
+    // visit starts on today.
+    let restore = 0;
+    try {
+      const nav = performance.getEntriesByType('navigation')[0];
+      if (nav && nav.type === 'reload') restore = parseInt(sessionStorage.getItem(storeKey), 10) || 0;
+      sessionStorage.removeItem(storeKey);
+    } catch (e) { /* storage or timing API unavailable */ }
+    if (restore > 0) scrollToDay(restore, false);
+  }
+
   // Next week is folded away by default; remember the choice on this device
   const nextWeek = document.getElementById('week-next');
   if (nextWeek && nextWeek.tagName === 'DETAILS') {
@@ -283,6 +340,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const taskId = btn.dataset.taskId;
       const weekTarget = btn.dataset.weekTarget || "current";
       const taskItem = btn.closest('.task-item');
+      const card = btn.closest('.day-card');
 
       if (!confirm(btn.dataset.confirm || 'Delete this task?')) {
         return;
@@ -308,7 +366,6 @@ document.addEventListener('DOMContentLoaded', () => {
         setTimeout(() => {
           taskItem.remove();
           
-          const card = document.getElementById(`day-${weekTarget}-${day}`);
           const taskList = card.querySelector('.task-list');
           const activeTasks = taskList.querySelectorAll('.task-item');
           

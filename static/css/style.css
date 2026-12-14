@@ -257,7 +257,8 @@ details[open] > summary.week-title::before {
   transform: rotate(45deg);
 }
 
-/* Weekly grid: phones get a list (or a swipeable row), everything wider gets the
+/* Weekly grid (phones get .phone-days instead; narrow desktop windows use the phone
+   layout setting: a list or a swipeable row). Everything wider gets the
    whole week in one row of seven columns. */
 .week-grid {
   display: grid;
@@ -325,6 +326,95 @@ body.is-tablet .week-grid.desktop-vertical,
 body.is-mobile .week-grid.mobile-vertical {
   grid-auto-flow: row;
   grid-template-columns: 1fr;
+}
+
+/* Phone view: one day fills the screen, today first. Swipe sideways (or tap a
+   tab) to reach the next seven days. Only phones (body.is-mobile) get it; they
+   don't see the week grid, and nothing else sees this. */
+.phone-days {
+  display: none;
+}
+
+body.is-mobile .phone-days {
+  display: block;
+}
+
+body.is-mobile .week-section {
+  display: none;
+}
+
+.phone-day-tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.75rem;
+}
+
+.phone-day-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.0625rem;
+  padding: 0.25rem 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--bg-card);
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.phone-day-tab-name {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.phone-day-tab-date {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.phone-day-tab.is-active {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.phone-day-tab.is-active .phone-day-tab-date {
+  color: #ffffff;
+}
+
+/* position: relative keeps absolutely positioned bits inside the cards (such as
+   .visually-hidden text) clipped by the track instead of widening the page. */
+.phone-day-track {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.phone-day-track::-webkit-scrollbar {
+  display: none;
+}
+
+.phone-day-track > .day-card {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 /* Day Cards */
@@ -1024,6 +1114,12 @@ body.is-mobile .mobile-vertical .task-details {
 
 .settings-field select {
   max-width: 320px;
+}
+
+.settings-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
 }
 
 .settings-checks {

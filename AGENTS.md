@@ -9,7 +9,7 @@ Ugeplanen is a self-hosted **day scheduler for small, simple tasks** on a home/f
 - No authentication: it trusts everyone on the local network.
 - UI is bilingual: Danish (`da`, the default) and English (`en`).
 - **Target devices: optimized for tablets** (e.g. a wall-mounted or kitchen iPad/Android tablet, portrait and landscape). It **must also work well on phones**. Desktop browsers must work but are not the design target. When trade-offs conflict, tablet wins.
-- The dashboard shows **this week** and **next week**, Monday to Sunday, by default. The `days_shown` setting (1–7) shows that many days starting today instead, taken from this week and, past Sunday, from next week.
+- The dashboard shows **this week** and **next week**, Monday to Sunday, by default. The `days_shown` setting (1–7) shows that many days starting today instead, taken from this week and, past Sunday, from next week. **Phones** (`body.is-mobile`) instead get the `.phone-days` view: today plus the next 7 days (`PhoneDays()`), one day per screen in a horizontal scroll-snap track with day tabs, regardless of `days_shown`. The dashboard renders both; CSS shows one. Phone-view cards use `IDPrefix: "phone-"` so their ids and radio names don't clash with the grid's.
 - A **template plan** (master blueprint of recurring tasks) feeds both weeks. **Ad-hoc** tasks (`adhoc: true`) are one-off tasks added on the dashboard. The dashboard can also add a recurring task, which goes into the template and both weeks.
 
 The project is intentionally simple ("vibecoded"): it favors fast iteration and plain standard-library code over abstractions, frameworks or layered architecture.

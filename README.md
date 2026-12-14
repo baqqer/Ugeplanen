@@ -15,8 +15,8 @@ Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks
 * **On-the-fly Localization**: Full English and Danish translations are supported. Language preference is saved in the user settings and dynamically updates the interface on reload.
 * **Tablet-First Design**: Optimized for tablets (such as a wall-mounted or kitchen tablet) in portrait and landscape, and built to work well on phones too. Desktop browsers are supported.
 * **Mobile Touch Support**: Customizable options for Touch-Friendly Mode (enlarging buttons and inputs, removing task radio/checkbox buttons for seamless full-row tapping) and Row-Tap Toggle (allowing you to check off tasks by tapping anywhere on their card row).
-* **Automatic Device Layout**: Detects phones and tablets (via user agent, touch support and screen size, including iPads that report a desktop user agent). Tablets and desktops show the whole week in one row of seven columns, in portrait and landscape; narrow columns switch to short day names ("Man", "Tir") with the task title on its own line. Phones show the week as a list (or a swipeable row).
-* **Days on the Dashboard**: Show this week and next week (the default), or just today, or 2 to 7 days starting today.
+* **Automatic Device Layout**: Detects phones and tablets (via user agent, touch support and screen size, including iPads that report a desktop user agent). Tablets and desktops show the whole week in one row of seven columns, in portrait and landscape; narrow columns switch to short day names ("Man", "Tir") with the task title on its own line. Phones show one day at a time: today first, with a swipe (or a tap on the day tabs at the top) to reach each of the next 7 days. A reload, such as after adding a task, stays on the day that was open.
+* **Days on the Dashboard**: Show this week and next week (the default), or just today, or 2 to 7 days starting today. This setting is for tablets and desktops; phones always show today with the next 7 days a swipe away.
 * **Calm Dashboard**: Each task is a small box with its color on the left edge, and a completed task turns green, a small `+` per day for quick-add, and two icon buttons (template editor and settings) in the header. Next week is folded away under its heading and remembers whether it was open on each device.
 * **Automatic Weekly Reset**: An optional setting that automatically detects a calendar ISO week transition on render and refreshes the active week with a fresh, uncompleted clone of the master template plan.
 * **Centralized HTTP Access Logging**: Transparent middleware wrapper that intercepts all request traffic (standard pages, API routes, and static assets) and logs structured entries to stdout in real-time. Displays client IP, timestamp, method, request URI, status code, status text, and response latency formatted strictly in milliseconds (`%.3fms`).
@@ -214,7 +214,7 @@ The entire state is maintained in `plan.json` in the working directory:
 
 Open bugs and planned improvements. Add an entry when you find a problem you are not fixing right away. Remove it in the change that fixes it. Tablet issues come first because tablets are the primary target.
 
-None right now.
+* **"Phone layout" setting no longer affects phones**: phones now always get the one-day swipe view, so the vertical/horizontal phone layout setting only changes narrow desktop browser windows. Remove or rename it.
 
 ## Testing
 

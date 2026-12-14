@@ -762,6 +762,59 @@ func TestUpcomingDays(t *testing.T) {
 	}
 }
 
+func TestPhoneDays(t *testing.T) {
+	td := TemplateData{
+		Language:   "da",
+		Trans:      translations["da"],
+		CurrentDay: "wednesday",
+		State: AppState{
+			// DaysShown must not limit the phone view.
+			Settings:     Settings{Language: "da", DaysShown: 1, HighlightToday: true},
+			WeekPlan:     namedWeek("this"),
+			NextWeekPlan: namedWeek("next"),
+		},
+	}
+
+	got := td.PhoneDays()
+	if len(got) != 8 {
+		t.Fatalf("PhoneDays returned %d days, want today and the next 7", len(got))
+	}
+	want := []struct{ key, target string }{
+		{"wednesday", "current"}, {"thursday", "current"}, {"friday", "current"}, {"saturday", "current"},
+		{"sunday", "current"}, {"monday", "next"}, {"tuesday", "next"}, {"wednesday", "next"},
+	}
+	for i, w := range want {
+		if got[i].Key != w.key || got[i].WeekTarget != w.target {
+			t.Errorf("day %d = %s/%s, want %s/%s", i, got[i].Key, got[i].WeekTarget, w.key, w.target)
+		}
+		if got[i].IDPrefix != "phone-" {
+			t.Errorf("day %d has IDPrefix %q, want \"phone-\"", i, got[i].IDPrefix)
+		}
+	}
+	if !got[0].IsToday || got[7].IsToday {
+		t.Error("expected only the first day to be marked as today")
+	}
+
+	// Sunday reaches all the way to next Sunday.
+	td.CurrentDay = "sunday"
+	got = td.PhoneDays()
+	if len(got) != 8 || got[7].Key != "sunday" || got[7].WeekTarget != "next" {
+		t.Errorf("expected the phone view from Sunday to end on next Sunday, got %+v", got[len(got)-1].Key)
+	}
+}
+
+func TestDayCardDayOfMonth(t *testing.T) {
+	today := strings.ToLower(time.Now().Weekday().String())
+	c := DayCard{Key: today}
+	if got := c.DayOfMonth(); got != time.Now().Day() {
+		t.Errorf("DayOfMonth for today = %d, want %d", got, time.Now().Day())
+	}
+	c.OffsetDays = 7
+	if got, want := c.DayOfMonth(), time.Now().AddDate(0, 0, 7).Day(); got != want {
+		t.Errorf("DayOfMonth a week ahead = %d, want %d", got, want)
+	}
+}
+
 func TestDashboardDaysShownRendering(t *testing.T) {
 	funcMap := template.FuncMap{
 		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
@@ -790,8 +843,12 @@ func TestDashboardDaysShownRendering(t *testing.T) {
 		t.Fatalf("Failed to execute dashboard.html: %v", err)
 	}
 	out := buf.String()
-	if n := strings.Count(out, `class="day-card`); n != 2 {
+	// The phone view always has its own 8 cards (id="phone-day-…"); count the grid's.
+	if n := strings.Count(out, `id="day-`); n != 2 {
 		t.Errorf("expected 2 day cards, got %d", n)
+	}
+	if n := strings.Count(out, `id="phone-day-`); n != 1+phoneDaysAhead {
+		t.Errorf("expected %d phone day cards, got %d", 1+phoneDaysAhead, n)
 	}
 	for _, id := range []string{`id="day-current-sunday"`, `id="day-next-monday"`, `data-week-target="next"`} {
 		if !strings.Contains(out, id) {
@@ -809,7 +866,7 @@ func TestDashboardDaysShownRendering(t *testing.T) {
 	if err := tmpl.Execute(&buf, td); err != nil {
 		t.Fatalf("Failed to execute dashboard.html: %v", err)
 	}
-	if !strings.Contains(buf.String(), "Uge 40") || strings.Count(buf.String(), `class="day-card`) != 7 {
+	if !strings.Contains(buf.String(), "Uge 40") || strings.Count(buf.String(), `id="day-`) != 7 {
 		t.Error("expected the week layout with 7 days and its heading when DaysShown is 0")
 	}
 }

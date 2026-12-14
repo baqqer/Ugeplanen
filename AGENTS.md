@@ -62,11 +62,12 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 
 ### Week logic
 
-- `checkWeekTransition()` runs on each dashboard render. When the ISO week changes it either shifts `NextWeekPlan` into `WeekPlan` and regenerates next week from the template, or (if `AutoResetWeek`, or more than one week passed) resets both weeks from the template.
-- `resetWeekPlanKeepAdHoc()` rebuilds a week from the template with fresh IDs and `done=false` while **keeping ad-hoc tasks**. Saving the template (`/api/save-template`) applies it to both weeks this way.
+- `checkWeekTransition()` runs on each dashboard render and calls `startNewWeek()` (below) when the ISO week changes.
 - Task IDs are generated strings (`task_<day>_<unixnano>_<i>`). Tasks within a day are kept sorted by time with `sortTasks()` (empty time first).
-- Ad-hoc tasks survive template saves and resets (`resetWeekPlanKeepAdHoc`). Template tasks in both weeks are recreated on every template save, so their `done` marks and dashboard edits are lost (listed under Known issues in the README).
-- Dashboard writes go through two helpers that take `stateMu` themselves: `addQuickTask()` (ad-hoc on one week, or recurring on template + both weeks) and `editTask()` (edit or delete one task in one week). Times go through `normalizeTime()` (empty or `HH:MM`, mirrored by `normalizeTime` in `app.js`) and colors through `normalizeColor()` (`taskColors`: `default`, `red`, `green`, `blue`, `yellow`, `purple`).
+- Each week copy of a template task has `template_id` pointing at its template task (`templateCopy()`). `loadPlan()` links copies in older files by same day + title + time + color (`linkTemplateCopies()`). `/api/save-template` runs `ensureTemplateIDs()` (unique IDs, never done) and then `applyTemplateChange(week, oldTpl, newTpl)` on both weeks: new template tasks are added, changed ones update their copy's title/time/color and keep `done`, removed ones are dropped, and unchanged ones leave the copy (and any dashboard edit or delete) alone. Ad-hoc tasks are always kept.
+- New weeks go through `startNewWeek(oneWeekLater)`: one week later next week moves forward (or, with `AutoResetWeek`, this week is a fresh template copy plus next week's ad-hoc tasks); more than a week later both weeks are fresh template copies. Next week is always a fresh template copy without ad-hoc tasks.
+- `resetWeekPlanKeepAdHoc()` rebuilds a week from the template with fresh IDs and `done=false` while keeping ad-hoc tasks. It backs `/reset-week` only.
+- Dashboard writes go through two helpers that take `stateMu` themselves: `addQuickTask()` (ad-hoc on one week, or recurring on template + both weeks, with the week copies linked to the template task) and `editTask()` (edit or delete one task in one week). Times go through `normalizeTime()` (empty or `HH:MM`, mirrored by `normalizeTime` in `app.js`) and colors through `normalizeColor()` (`taskColors`: `default`, `red`, `green`, `blue`, `yellow`, `purple`).
 
 ### HTTP surface
 
@@ -82,8 +83,8 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 | `/api/update-task` | POST JSON | `{day, task_id, week_target, title, time, color}` → edit one task on that day only (never the template) |
 | `/api/save` | POST JSON | replace the whole `Settings` object |
 | `/api/get-template` | GET | template `WeekPlan` as JSON |
-| `/api/save-template` | POST JSON | replace template, re-sync both weeks |
-| `/reset-week` | GET | reset current week from template (keeps ad-hoc), redirect `/`. No UI links to it |
+| `/api/save-template` | POST JSON | replace template, carry the changes into both weeks (`applyTemplateChange`) |
+| `/reset-week` | POST form | reset current week from template (keeps ad-hoc), redirect `/`. The settings page's "Nulstil denne uge" button posts here after a `confirm()` |
 | `/set-language` | GET/POST | `lang=da|en`, redirect to Referer |
 
 `week_target` is `"current"` (default) or `"next"`. All routes are wrapped by `loggingMiddleware`.
@@ -97,7 +98,8 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 - `app.js` detects the device from the user agent, touch support and screen size: phones get `body.is-mobile`, tablets get `body.is-tablet` (never `is-mobile`), desktop gets neither. Tablets use the desktop/tablet layout setting at every width. Templates add `touch-friendly` and `row-tap-toggle` body classes from settings. CSS changes behavior based on these classes.
 - **Phone design** (`body.is-mobile`): CSS hides the week sections and shows `#week-phone`: a row of `.phone-day-tab` buttons ("I dag"/"Today", then short day name + day of month) above `.phone-day-track`, a horizontal CSS scroll-snap track with one full-width day card per day. `app.js` keeps the active tab in step with the scroll position, scrolls to a day when its tab is tapped, and stores the open day in `sessionStorage` (`ugeplanen.phoneDay`) so a reload stays on it; a fresh visit starts on today. The `mobile_layout` setting no longer affects phones (known issue).
 - **Quick-add form**: kind radios (only this day / every weekday, which also swaps the textarea placeholder), title, color swatches and an optional time. Apple devices (iPhone, iPad, Mac by user agent) get a native `<input type="time">`; others get a text field checked on blur. A red × clears the time; Cancel or Escape closes the form. After a successful add the page reloads.
-- **Edit mode**: `.btn-toggle-edit` toggles `.is-editing` on one `.day-card`; tapping a task then opens an inline editor that posts to `/api/update-task` or `/api/delete-task`. Task `<li>`s carry `data-title`, `data-time`, `data-color` for this.
+- **Edit mode**: `.btn-toggle-edit` toggles `.is-editing` on one `.day-card`; tapping a task then opens an inline editor that posts to `/api/update-task` or `/api/delete-task`. Task `<li>`s carry `data-title`, `data-time`, `data-color` for this. Edit mode is the only way to delete a task on the dashboard; tasks have no delete button of their own.
+- A `<form data-confirm="…">` asks `confirm()` with that text before it submits (used by the reset-week button).
 - Per-device UI state lives in the browser only: `localStorage` `ugeplanen.nextWeekOpen` (next week folded or open) and `sessionStorage` `ugeplanen.phoneDay`.
 - `style.css` and `app.js` are linked with a `?v=N` cache-buster in each template. Bump it in all templates when you change either file, so tablets don't keep a stale copy.
 

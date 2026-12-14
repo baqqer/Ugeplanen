@@ -457,63 +457,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Dashboard Quick-Delete Ad-Hoc Tasks
-  const deleteAdHocButtons = document.querySelectorAll('.btn-delete-adhoc');
-  deleteAdHocButtons.forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      const day = btn.dataset.day;
-      const taskId = btn.dataset.taskId;
-      const weekTarget = btn.dataset.weekTarget || "current";
-      const taskItem = btn.closest('.task-item');
-      const card = btn.closest('.day-card');
-
-      if (!confirm(btn.dataset.confirm || 'Delete this task?')) {
-        return;
-      }
-
-      try {
-        const response = await fetch('/api/delete-task', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ day, task_id: taskId, week_target: weekTarget })
-        });
-
-        if (!response.ok) {
-          throw new Error('Failed to delete ad-hoc task');
-        }
-
-        // Animate fade-out and scale-down
-        taskItem.style.transition = 'opacity 0.25s, transform 0.25s';
-        taskItem.style.opacity = '0';
-        taskItem.style.transform = 'scale(0.95)';
-        setTimeout(() => {
-          taskItem.remove();
-          
-          const taskList = card.querySelector('.task-list');
-          const activeTasks = taskList.querySelectorAll('.task-item');
-          
-          if (activeTasks.length === 0) {
-            const li = document.createElement('li');
-            li.className = 'no-tasks';
-            li.title = taskList.dataset.noTasks || '';
-            li.textContent = '–';
-            taskList.replaceChildren(li);
-          } else {
-            // Clean up ad-hoc divider if no ad-hoc tasks remain
-            const adhocTasks = taskList.querySelectorAll('.adhoc-divider ~ .task-item');
-            if (adhocTasks.length === 0) {
-              const divider = taskList.querySelector('.adhoc-divider');
-              if (divider) divider.remove();
-            }
-          }
-        }, 250);
-      } catch (err) {
-        console.error(err);
-        showToast('Error: ' + err.message);
-      }
+  // Forms that change a lot at once (such as resetting the week) ask first
+  document.querySelectorAll('form[data-confirm]').forEach(form => {
+    form.addEventListener('submit', (e) => {
+      if (!confirm(form.dataset.confirm)) e.preventDefault();
     });
   });
 

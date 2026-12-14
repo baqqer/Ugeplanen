@@ -15,7 +15,7 @@ Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks
 * **This week and next week**: by default the dashboard shows this week, Monday to Sunday, with next week folded away under its heading. Each device remembers whether next week was open. Today is highlighted, and the week number and dates can be shown.
 * **Days on the dashboard**: instead of the two weeks, show just today, or 2 to 7 days starting today (running into next week when needed). This setting is for tablets and desktops; phones always use the one-day view below.
 * **Add a task from the dashboard**: the `+` on each day opens a small form. Choose **Only this day** for a one-off task, or **Every <weekday>** for a task that repeats. A repeating task goes into the template for that weekday and onto that weekday in this week and next week. Pick a color with the round swatches (default: no color). The time (**Tid (valgfri)** / **Time (optional)**) can be left empty. iPhone, iPad and Mac get the system time picker; other devices type the time (e.g. `8:30` or `830`), which is checked and saved as `HH:MM`. A red × removes a chosen time, and **Cancel** (or Escape) closes the form without saving.
-* **Edit tasks from the dashboard**: the pencil next to each day's `+` turns on edit mode for that day. Tap a task to change its title, color or time, or to delete it. Changes apply to that day only; use the template editor to change every week. One-off tasks also have a small × to delete them straight away.
+* **Edit tasks from the dashboard**: the pencil next to each day's `+` turns on edit mode for that day. Tap a task to change its title, color or time, or to delete it. Changes apply to that day only; use the template editor to change every week.
 * **Calm header**: the page title on the left and two icon buttons on the right, for the template editor and settings.
 
 ### Devices and the phone design
@@ -28,9 +28,10 @@ Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait
 
 ### Template and weeks
 
-* **Master template**: the template editor (pencil icon in the header) holds the standard week of repeating tasks, with time, title and color. A task can be copied to other weekdays. Saving the template rebuilds both weeks from it while keeping one-off tasks; template tasks in both weeks start over as not done, and edits made to them on the dashboard are replaced.
-* **New weeks**: when a new ISO week starts, next week becomes this week (with its one-off tasks and anything already ticked off) and a fresh next week is made from the template. If more than a week has passed, both weeks are made from the template.
-* **Automatic weekly reset** (optional setting): on a new week, both weeks are rebuilt from the template instead of moving next week forward.
+* **Master template**: the template editor (pencil icon in the header) holds the standard week of repeating tasks, with time, title and color. A task can be copied to other weekdays. Saving the template changes only what you changed in it: a new task is added to both weeks, a changed task is updated (and stays ticked off if it was), and a removed task disappears. Tasks you ticked off, edited or deleted on the dashboard are otherwise left as they are, and one-off tasks are kept.
+* **New weeks**: when a new ISO week starts, next week becomes this week (with its one-off tasks and anything already ticked off) and a fresh next week is made from the template. If more than a week has passed, both weeks are made fresh from the template and old one-off tasks are dropped.
+* **Automatic weekly reset** (optional setting): on a new week, this week is rebuilt from the template instead, with only the one-off tasks that were planned for it.
+* **Reset this week**: a button on the settings page (under **Denne uge** / **This week**) sets this week's template tasks back to the template, not done. It asks first. One-off tasks stay.
 
 ### Under the hood
 
@@ -218,7 +219,7 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
       "day_name_da": "Mandag",
       "day_name_en": "Monday",
       "tasks": [
-        { "id": "task_monday_1765700000000000000_0", "time": "07:30", "title": "Brush teeth", "done": false, "color": "blue" },
+        { "id": "task_monday_1765700000000000000_0", "time": "07:30", "title": "Brush teeth", "done": false, "color": "blue", "template_id": "task_1765600000000_k3j9x0a2b" },
         { "id": "task_monday_1765700000000000001_0", "time": "", "title": "Water the plants", "done": true, "color": "default", "adhoc": true }
       ]
     },
@@ -231,7 +232,7 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
 ```
 
 * `week_plan` is this week, `next_week_plan` is next week and `template_plan` is the master template. All three have the same seven days.
-* `time` is empty or `HH:MM`. `color` is one of `default` (no color), `red`, `green`, `blue`, `yellow` or `purple`. `adhoc: true` marks a one-off task added on the dashboard.
+* `time` is empty or `HH:MM`. `color` is one of `default` (no color), `red`, `green`, `blue`, `yellow` or `purple`. `adhoc: true` marks a one-off task added on the dashboard. `template_id` links a week's copy of a template task to the template task it came from (added automatically to older files on load).
 * `days_shown` is `0` for this week and next week, or `1` to `7` for that many days starting today.
 * `last_week_num` is the ISO week last seen, used to detect a new week.
 * Older files are repaired on load: missing day names, a missing `next_week_plan` and other gaps are filled in.
@@ -241,9 +242,6 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
 Open bugs and planned improvements. Add an entry when you find a problem you are not fixing right away. Remove it in the change that fixes it. Tablet issues come first because tablets are the primary target.
 
 * **"Phone layout" setting no longer affects phones**: phones now always get the one-day swipe view, so the vertical/horizontal phone layout setting only changes narrow desktop browser windows. Remove or rename it.
-* **Saving the template clears done marks**: saving the template editor rebuilds template tasks in both weeks, so tasks already ticked off this week become not done again, and dashboard edits to them are lost. Only one-off tasks are kept as they were.
-* **One-off tasks land in the wrong week after a reset on a new week**: with *Automatic weekly reset* on, or when more than a week has passed, a new week rebuilds both weeks in place and keeps their one-off tasks. Last week's one-off tasks then stay in this week, and one-off tasks added for next week stay in next week instead of moving to this week.
-* **No button for `/reset-week`**: the route that resets this week from the template has no link in the UI.
 
 ## Testing
 

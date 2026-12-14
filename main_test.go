@@ -47,6 +47,19 @@ func TestDayGetName(t *testing.T) {
 	}
 }
 
+func TestDayShortName(t *testing.T) {
+	d := Day{DayNameDa: "Lørdag", DayNameEn: "Saturday"}
+	if got := d.ShortName("da"); got != "Lør" {
+		t.Errorf("ShortName(da) = %q, want %q", got, "Lør")
+	}
+	if got := d.ShortName("en"); got != "Sat" {
+		t.Errorf("ShortName(en) = %q, want %q", got, "Sat")
+	}
+	if got := (Day{DayNameDa: "Ma"}).ShortName("da"); got != "Ma" {
+		t.Errorf("ShortName of a short name = %q, want %q", got, "Ma")
+	}
+}
+
 func TestWeekPlanDaysOrder(t *testing.T) {
 	wp := WeekPlan{
 		Monday:    Day{DayNameDa: "Mandag", DayNameEn: "Monday"},

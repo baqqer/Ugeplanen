@@ -110,6 +110,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
+  // Next week is folded away by default; remember the choice on this device
+  const nextWeek = document.getElementById('week-next');
+  if (nextWeek && nextWeek.tagName === 'DETAILS') {
+    const key = 'ugeplanen.nextWeekOpen';
+    try {
+      nextWeek.open = localStorage.getItem(key) === '1';
+    } catch (e) { /* storage unavailable */ }
+    nextWeek.addEventListener('toggle', () => {
+      try {
+        localStorage.setItem(key, nextWeek.open ? '1' : '0');
+      } catch (e) { /* storage unavailable */ }
+    });
+  }
+
   // Dashboard Quick-Add Form Toggle
   const toggleQuickAddButtons = document.querySelectorAll('.btn-toggle-quick-add');
   toggleQuickAddButtons.forEach(btn => {
@@ -119,17 +133,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const form = card.querySelector('.quick-add-task-form');
       const titleInput = form.querySelector('.quick-add-title');
 
-      const isHidden = form.style.display === 'none' || form.style.display === '';
-      if (isHidden) {
-        // Hide other open forms first to keep dashboard clean
+      if (form.hidden) {
+        // Only one quick-add form is open at a time
         document.querySelectorAll('.quick-add-task-form').forEach(f => {
-          f.style.display = 'none';
+          f.hidden = true;
         });
-        
-        form.style.display = 'flex';
+        form.hidden = false;
         if (titleInput) titleInput.focus();
       } else {
-        form.style.display = 'none';
+        form.hidden = true;
       }
     });
   });
@@ -144,7 +156,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const weekTarget = btn.dataset.weekTarget || "current";
       const taskItem = btn.closest('.task-item');
 
-      if (!confirm('Are you sure you want to delete this ad-hoc task?')) {
+      if (!confirm(btn.dataset.confirm || 'Delete this task?')) {
         return;
       }
 
@@ -173,7 +185,11 @@ document.addEventListener('DOMContentLoaded', () => {
           const activeTasks = taskList.querySelectorAll('.task-item');
           
           if (activeTasks.length === 0) {
-            taskList.innerHTML = '<li class="no-tasks">Ingen opgaver for denne dag.</li>';
+            const li = document.createElement('li');
+            li.className = 'no-tasks';
+            li.title = taskList.dataset.noTasks || '';
+            li.textContent = '–';
+            taskList.replaceChildren(li);
           } else {
             // Clean up ad-hoc divider if no ad-hoc tasks remain
             const adhocTasks = taskList.querySelectorAll('.adhoc-divider ~ .task-item');
@@ -294,9 +310,10 @@ document.addEventListener('DOMContentLoaded', () => {
           if (tbody && tbody.children.length === 0) {
             tbody.innerHTML = `
               <tr class="no-tasks-row">
-                <td colspan="4" class="no-tasks">${tbody.dataset.noTasksMsg}</td>
+                <td colspan="4" class="no-tasks"></td>
               </tr>
             `;
+            tbody.querySelector('.no-tasks').textContent = tbody.dataset.noTasksMsg;
           }
         });
       }
@@ -337,39 +354,15 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     // Helper to create a new task row DOM element
+    // New rows are cloned from <template id="task-row-template"> so they are translated
     const createTaskRow = (id, time, title, done, color) => {
-      const tr = document.createElement('tr');
-      tr.className = 'task-row';
+      const tr = document.getElementById('task-row-template').content.firstElementChild.cloneNode(true);
       tr.dataset.id = id;
       tr.dataset.done = done ? 'true' : 'false';
       tr.dataset.color = color || 'default';
-      const selectedColor = color || 'default';
-      tr.innerHTML = `
-        <td>
-          <input type="text" class="input-time" value="${time || ''}" placeholder="00:00">
-        </td>
-        <td>
-          <input type="text" class="input-title" value="${title || ''}" placeholder="Opgave / Task" required>
-        </td>
-        <td>
-          <select class="input-color">
-            <option value="default" ${selectedColor === 'default' ? 'selected' : ''}>Standard / Default</option>
-            <option value="red" ${selectedColor === 'red' ? 'selected' : ''}>Rød / Red</option>
-            <option value="green" ${selectedColor === 'green' ? 'selected' : ''}>Grøn / Green</option>
-            <option value="blue" ${selectedColor === 'blue' ? 'selected' : ''}>Blå / Blue</option>
-            <option value="yellow" ${selectedColor === 'yellow' ? 'selected' : ''}>Gul / Yellow</option>
-            <option value="purple" ${selectedColor === 'purple' ? 'selected' : ''}>Lilla / Purple</option>
-          </select>
-        </td>
-        <td style="white-space: nowrap;">
-          <button class="btn btn-secondary btn-sm btn-copy-task" type="button" title="Kopier / Copy">
-            Copy
-          </button>
-          <button class="btn btn-danger btn-sm btn-delete-task" type="button" title="Slet / Delete">
-            Delete
-          </button>
-        </td>
-      `;
+      tr.querySelector('.input-time').value = time || '';
+      tr.querySelector('.input-title').value = title || '';
+      tr.querySelector('.input-color').value = color || 'default';
       bindRowEvents(tr);
       return tr;
     };

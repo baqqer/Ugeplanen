@@ -38,6 +38,16 @@ func (d Day) GetName(lang string) string {
 	return d.DayNameDa
 }
 
+// ShortName returns the first three letters of the translated day name
+// ("Man", "Lør", "Wed"), used when the week is shown in narrow columns.
+func (d Day) ShortName(lang string) string {
+	r := []rune(d.GetName(lang))
+	if len(r) > 3 {
+		r = r[:3]
+	}
+	return string(r)
+}
+
 // WeekPlan holds the seven days of the week.
 type WeekPlan struct {
 	Monday    Day `json:"monday"`
@@ -171,6 +181,8 @@ var translations = map[string]map[string]string{
 		"adhoc":                      "Ad-hoc",
 		"this_week":                  "Denne uge",
 		"next_week":                  "Næste uge",
+		"confirm_delete_adhoc":       "Vil du slette denne opgave?",
+		"back":                       "Tilbage",
 	},
 	"en": {
 		"title":                      "Ugeplanen",
@@ -234,6 +246,8 @@ var translations = map[string]map[string]string{
 		"adhoc":                      "Ad-hoc",
 		"this_week":                  "This week",
 		"next_week":                  "Next week",
+		"confirm_delete_adhoc":       "Delete this task?",
+		"back":                       "Back",
 	},
 }
 

@@ -20,7 +20,7 @@ Go template tests in `main_test.go` check the generated HTML. They can't see CSS
 From the repository root:
 
 ```bash
-node .agents/skills/ui-check/ui-check.cjs            # full run: 120 screenshots + interactions
+node .agents/skills/ui-check/ui-check.cjs            # full run: 216 screenshots + interactions
 node .agents/skills/ui-check/ui-check.cjs --quick    # Danish, light, default mode only (15 screenshots)
 node .agents/skills/ui-check/ui-check.cjs --out /some/dir --skip-interactions
 ```
@@ -33,7 +33,7 @@ The script:
 
 ## What it checks automatically
 
-For each page (`/`, `/settings`, `/templates`) × language (`da`, `en`) × device × color scheme (light, dark) × mode (default, touch-friendly with row tap). Devices, in priority order:
+For each page (`/`, `/settings`, `/templates`) × language (`da`, `en`) × device × color scheme (light, dark) × mode (default, touch-friendly with row tap, and `days3`: the dashboard set to 3 days from today). Devices, in priority order:
 
 | Name | Device | Size |
 |---|---|---|
@@ -70,6 +70,7 @@ The script can't judge appearance. **Open the screenshots for the pages your cha
 - all visible text is in the page's language (hardcoded English or Danish strings aren't detected automatically)
 - touch targets look large enough in touch-friendly mode
 - on tablets: the layout uses the space well in both orientations (e.g. the week reads as a week, not a phone layout stretched out)
+- completing a task looks clear and rewarding: Ugeplanen is a day scheduler for small tasks, not a calendar
 - the change looks the way it was intended to
 
 ## Known issues

@@ -60,7 +60,7 @@ const LONG_TITLE = 'A very long task title that should wrap nicely inside the da
 const DEFAULT_SETTINGS = {
   language: 'da', desktop_layout: 'horizontal', mobile_layout: 'vertical',
   show_passed_days: true, highlight_today: true, show_dates: true, show_week_number: true,
-  touch_friendly_mode: false, row_tap_toggle: false, auto_reset_week: false,
+  touch_friendly_mode: false, row_tap_toggle: false, auto_reset_week: false, days_shown: 0,
 };
 
 const MIN_TOUCH_TARGET = 40; // px, smallest acceptable tap target in touch-friendly mode
@@ -198,7 +198,7 @@ function watchPage(page, whereRef) {
 async function runMatrix(browser) {
   const languages = opt.quick ? ['da'] : ['da', 'en'];
   const schemes = opt.quick ? ['light'] : ['light', 'dark'];
-  const modes = opt.quick ? ['default'] : ['default', 'touch'];
+  const modes = opt.quick ? ['default'] : ['default', 'touch', 'days3'];
   // Tablets are the primary target; phones must work well; desktop must work.
   const viewports = [
     { name: 'tablet-landscape', context: { ...devices['iPad (gen 7) landscape'] }, kind: 'tablet' },
@@ -217,7 +217,8 @@ async function runMatrix(browser) {
 
   for (const language of languages) {
     for (const mode of modes) {
-      await saveSettings({ language, touch_friendly_mode: mode === 'touch', row_tap_toggle: mode === 'touch' });
+      // days3: the dashboard shows 3 days starting today instead of two weeks.
+      await saveSettings({ language, touch_friendly_mode: mode === 'touch', row_tap_toggle: mode === 'touch', days_shown: mode === 'days3' ? 3 : 0 });
       for (const vp of viewports) {
         for (const scheme of schemes) {
           const context = await browser.newContext({ ...vp.context, colorScheme: scheme });

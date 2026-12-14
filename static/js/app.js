@@ -125,6 +125,20 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // Dashboard Quick-Add Form Toggle
+  const resetQuickAddForm = (form) => {
+    form.querySelectorAll('textarea').forEach(input => { input.value = ''; });
+    const adhoc = form.querySelector('.quick-add-kind input[value="adhoc"]');
+    if (adhoc) {
+      adhoc.checked = true;
+      adhoc.dispatchEvent(new Event('change'));
+    }
+  };
+
+  const closeQuickAddForm = (form) => {
+    resetQuickAddForm(form);
+    form.hidden = true;
+  };
+
   const toggleQuickAddButtons = document.querySelectorAll('.btn-toggle-quick-add');
   toggleQuickAddButtons.forEach(btn => {
     btn.addEventListener('click', (e) => {
@@ -136,12 +150,39 @@ document.addEventListener('DOMContentLoaded', () => {
       if (form.hidden) {
         // Only one quick-add form is open at a time
         document.querySelectorAll('.quick-add-task-form').forEach(f => {
-          f.hidden = true;
+          if (!f.hidden) closeQuickAddForm(f);
         });
         form.hidden = false;
         if (titleInput) titleInput.focus();
       } else {
-        form.hidden = true;
+        closeQuickAddForm(form);
+      }
+    });
+  });
+
+  document.querySelectorAll('.quick-add-task-form').forEach(form => {
+    const titleInput = form.querySelector('.quick-add-title');
+    const toggleBtn = form.closest('.day-card').querySelector('.btn-toggle-quick-add');
+
+    // "Only this day" or "Every <weekday>": the title placeholder says which
+    form.querySelectorAll('.quick-add-kind input').forEach(radio => {
+      radio.addEventListener('change', () => {
+        if (radio.checked && titleInput) titleInput.placeholder = radio.dataset.placeholder;
+      });
+    });
+
+    const cancel = () => {
+      closeQuickAddForm(form);
+      if (toggleBtn) toggleBtn.focus();
+    };
+
+    const cancelBtn = form.querySelector('.btn-quick-cancel');
+    if (cancelBtn) cancelBtn.addEventListener('click', cancel);
+
+    form.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancel();
       }
     });
   });
@@ -218,6 +259,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const submitQuickAdd = async () => {
       const time = timeInput.value.trim();
       const title = titleInput.value.trim();
+      const kind = card.querySelector('.quick-add-kind input:checked');
+      const recurring = !!kind && kind.value === 'recurring';
 
       if (!title) {
         titleInput.focus();
@@ -230,7 +273,7 @@ document.addEventListener('DOMContentLoaded', () => {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ day, time, title, week_target: weekTarget })
+          body: JSON.stringify({ day, time, title, week_target: weekTarget, recurring })
         });
 
         if (!response.ok) {

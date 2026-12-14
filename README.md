@@ -10,7 +10,8 @@ Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks
 ## Features
 
 * **Master Template Blueprint**: Define a standard weekly schedule of recurring tasks (such as chores, lessons, or meals). The active week can be manually or automatically reset back to this blueprint at any time.
-* **Ad-hoc Tasks**: Add quick, one-off tasks directly to any day on the dashboard. These tasks can be completed or deleted on the fly and are cleared out when a new week is started.
+* **Ad-hoc Tasks**: Add quick, one-off tasks directly to any day on the dashboard ("Only this day"). These tasks can be completed or deleted on the fly and are cleared out when a new week is started.
+* **Recurring Tasks from the Dashboard**: The same `+` form can add a task "Every <weekday>". It goes into the template for that weekday and onto that weekday in this week and next week. The time is optional, and Cancel (or Escape) closes the form without saving.
 * **On-the-fly Localization**: Full English and Danish translations are supported. Language preference is saved in the user settings and dynamically updates the interface on reload.
 * **Tablet-First Design**: Optimized for tablets (such as a wall-mounted or kitchen tablet) in portrait and landscape, and built to work well on phones too. Desktop browsers are supported.
 * **Mobile Touch Support**: Customizable options for Touch-Friendly Mode (enlarging buttons and inputs, removing task radio/checkbox buttons for seamless full-row tapping) and Row-Tap Toggle (allowing you to check off tasks by tapping anywhere on their card row).

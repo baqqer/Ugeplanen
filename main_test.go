@@ -865,3 +865,102 @@ func TestSavePlanAtomicWritesNextToPlanPath(t *testing.T) {
 		}
 	}
 }
+
+func TestAddQuickTask(t *testing.T) {
+	stateMu.Lock()
+	currentState = AppState{}
+	stateMu.Unlock()
+
+	// Ad-hoc: only that day of the chosen week.
+	if _, ok := addQuickTask("tuesday", "", "Ad-hoc", "next", false); !ok {
+		t.Fatal("expected ad-hoc add to succeed")
+	}
+	// Recurring: the template and both weeks, as a template task.
+	if _, ok := addQuickTask("tuesday", "08:00", "Recurring", "current", true); !ok {
+		t.Fatal("expected recurring add to succeed")
+	}
+	if _, ok := addQuickTask("someday", "", "Nope", "current", true); ok {
+		t.Error("expected an unknown day to be rejected")
+	}
+
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+
+	count := func(d Day, title string, adhoc bool) int {
+		n := 0
+		for _, task := range d.Tasks {
+			if task.Title == title && task.AdHoc == adhoc {
+				n++
+			}
+		}
+		return n
+	}
+
+	if count(currentState.NextWeekPlan.Tuesday, "Ad-hoc", true) != 1 {
+		t.Error("expected the ad-hoc task on next week's Tuesday")
+	}
+	if count(currentState.WeekPlan.Tuesday, "Ad-hoc", true)+count(currentState.TemplatePlan.Tuesday, "Ad-hoc", true) != 0 {
+		t.Error("expected the ad-hoc task only on next week's Tuesday")
+	}
+
+	ids := map[string]bool{}
+	for name, d := range map[string]Day{
+		"template":  currentState.TemplatePlan.Tuesday,
+		"this week": currentState.WeekPlan.Tuesday,
+		"next week": currentState.NextWeekPlan.Tuesday,
+	} {
+		if count(d, "Recurring", false) != 1 {
+			t.Errorf("expected the recurring task in %s", name)
+		}
+		for _, task := range d.Tasks {
+			if task.Title == "Recurring" {
+				if task.Time != "08:00" {
+					t.Errorf("expected time 08:00 in %s, got %q", name, task.Time)
+				}
+				ids[task.ID] = true
+			}
+		}
+	}
+	if len(ids) != 3 {
+		t.Errorf("expected 3 distinct task IDs for the recurring task, got %d", len(ids))
+	}
+}
+
+func TestDashboardQuickAddForm(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": getDayIndex,
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
+	}
+	tmpl, err := template.New("dashboard.html").Funcs(funcMap).ParseFiles("templates/dashboard.html")
+	if err != nil {
+		t.Fatalf("Failed to parse dashboard.html: %v", err)
+	}
+
+	for _, tc := range []struct {
+		lang string
+		want []string
+	}{
+		{"da", []string{"Tilføj opgave hver mandag", "Hver mandag", "Tilføj opgave til denne dag", "Kun denne dag", "Tid (valgfri)", ">Annuller<"}},
+		{"en", []string{"Add task every Monday", "Every Monday", "Add task for this day", "Only this day", "Time (optional)", ">Cancel<"}},
+	} {
+		td := TemplateData{
+			Language:   tc.lang,
+			Trans:      translations[tc.lang],
+			CurrentDay: "monday",
+			State: AppState{
+				Settings: Settings{Language: tc.lang, DaysShown: 1},
+				WeekPlan: namedWeek("this"),
+			},
+		}
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, td); err != nil {
+			t.Fatalf("Failed to execute dashboard.html (%s): %v", tc.lang, err)
+		}
+		for _, s := range tc.want {
+			if !strings.Contains(buf.String(), s) {
+				t.Errorf("%s: expected dashboard to contain %q", tc.lang, s)
+			}
+		}
+	}
+}

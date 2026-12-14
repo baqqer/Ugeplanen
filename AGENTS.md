@@ -10,7 +10,7 @@ Ugeplanen is a self-hosted **day scheduler for small, simple tasks** on a home/f
 - UI is bilingual: Danish (`da`, the default) and English (`en`).
 - **Target devices: optimized for tablets** (e.g. a wall-mounted or kitchen iPad/Android tablet, portrait and landscape). It **must also work well on phones**. Desktop browsers must work but are not the design target. When trade-offs conflict, tablet wins.
 - The dashboard shows **this week** and **next week**, Monday to Sunday, by default. The `days_shown` setting (1–7) shows that many days starting today instead, taken from this week and, past Sunday, from next week.
-- A **template plan** (master blueprint of recurring tasks) feeds both weeks. **Ad-hoc** tasks (`adhoc: true`) are one-off tasks added on the dashboard.
+- A **template plan** (master blueprint of recurring tasks) feeds both weeks. **Ad-hoc** tasks (`adhoc: true`) are one-off tasks added on the dashboard. The dashboard can also add a recurring task, which goes into the template and both weeks.
 
 The project is intentionally simple ("vibecoded"): it favors fast iteration and plain standard-library code over abstractions, frameworks or layered architecture.
 
@@ -74,7 +74,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 | `/templates` | GET | Template editor page |
 | `/static/…` | GET | Static assets |
 | `/api/toggle-task` | POST JSON | `{day, task_id, done, week_target}` |
-| `/api/add-task` | POST JSON | `{day, time, title, week_target}` → ad-hoc task |
+| `/api/add-task` | POST JSON | `{day, time, title, week_target, recurring}` → ad-hoc task on that day, or with `recurring: true` a template task on that weekday in the template and both weeks |
 | `/api/delete-task` | POST JSON | delete a task |
 | `/api/save` | POST JSON | replace the whole `Settings` object |
 | `/api/get-template` | GET | template `WeekPlan` as JSON |

@@ -57,6 +57,8 @@ Checks:
 
 Interactions on an iPad in landscape (the primary target), each verified against `plan.json`:
 - tick a task's checkbox
+- open the quick-add form and close it with Cancel and Escape (nothing is saved)
+- quick-add a recurring task ("Hver tirsdag") and check it lands in the template and both weeks
 - quick-add an ad-hoc task, then delete it (the confirm dialog is accepted)
 - in touch mode, tap a task row to toggle it
 - change a setting on `/settings` and save; other settings must stay unchanged

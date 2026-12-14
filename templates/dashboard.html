@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=9">
+  <link rel="stylesheet" href="/static/css/style.css?v=10">
 </head>
 <body class="{{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }} {{ if .State.Settings.RowTapToggle }}row-tap-toggle{{ end }} dashboard">
   <div class="container">
@@ -42,7 +42,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=9"></script>
+  <script src="/static/js/app.js?v=10"></script>
 </body>
 </html>
 {{ define "daycard" }}
@@ -102,9 +102,22 @@
           </ul>
 
           <div class="quick-add-task-form" hidden>
-            <input type="text" class="quick-add-time" placeholder="00:00" inputmode="numeric" aria-label="{{ index $r.Trans "time" }}">
-            <input type="text" class="quick-add-title" placeholder="{{ index $r.Trans "add_task" }}" aria-label="{{ index $r.Trans "task" }}" required>
-            <button class="btn btn-primary btn-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}" aria-label="{{ index $r.Trans "add_task" }}">+</button>
+            <div class="quick-add-kind" role="radiogroup" aria-label="{{ index $r.Trans "task_kind" }}">
+              <label class="quick-add-kind-option">
+                <input type="radio" name="quick-add-kind-{{ $wt }}-{{ $key }}" value="adhoc" data-placeholder="{{ index $r.Trans "add_task_this_day" }}" checked>
+                <span>{{ index $r.Trans "only_this_day" }}</span>
+              </label>
+              <label class="quick-add-kind-option">
+                <input type="radio" name="quick-add-kind-{{ $wt }}-{{ $key }}" value="recurring" data-placeholder="{{ .EveryDay "add_task_every" }}">
+                <span>{{ .EveryDay "every_day" }}</span>
+              </label>
+            </div>
+            <textarea class="quick-add-title" rows="2" placeholder="{{ index $r.Trans "add_task_this_day" }}" aria-label="{{ index $r.Trans "task" }}" required></textarea>
+            <textarea class="quick-add-time" rows="1" placeholder="{{ index $r.Trans "time_optional" }}" inputmode="numeric" aria-label="{{ index $r.Trans "time_optional" }}"></textarea>
+            <div class="quick-add-actions">
+              <button class="btn btn-secondary btn-quick-cancel" type="button">{{ index $r.Trans "cancel" }}</button>
+              <button class="btn btn-primary btn-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}">{{ index $r.Trans "add" }}</button>
+            </div>
           </div>
         </div>
 {{ end }}

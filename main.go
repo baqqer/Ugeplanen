@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -122,6 +123,9 @@ type Settings struct {
 	// dashboard: "all" and/or any of taskColors. Empty shows none.
 	CompletionWidgets   []string `json:"completion_widgets"`
 	WidgetsIncludeAdHoc bool     `json:"widgets_include_adhoc"` // true or false (one-off tasks count in the completion widgets)
+	MotivationEnabled   bool     `json:"motivation_enabled"`    // true or false (show motivational messages in the dashboard header)
+	MotivationMode      string   `json:"motivation_mode"`       // "mix" (own and built-in messages) or "own" (only own messages)
+	MotivationMessages  []string `json:"motivation_messages"`   // the user's own motivational messages
 }
 
 // maxDaysShown is the largest rolling day count. Seven days from any weekday
@@ -238,10 +242,20 @@ var translations = map[string]map[string]string{
 		"adhoc":                      "Ad-hoc",
 		"this_week":                  "Denne uge",
 		"widgets_header":             "Fremskridt",
-		"widgets_hint":               "Vælg hvilke cirkler der vises øverst på forsiden. Hver viser, hvor meget af denne uges opgaver der er udført, og bliver udfyldt ved 100 %.",
-		"widgets_label":              "Udført i denne uge",
+		"widgets_hint":               "Vælg hvilke cirkler der vises øverst på forsiden. Hver viser, hvor meget af dagens opgaver der er udført, og bliver udfyldt ved 100 %.",
+		"widgets_label":              "Udført i dag",
 		"widget_all":                 "Alle opgaver",
 		"widgets_include_adhoc":      "Medregn ad-hoc-opgaver",
+		"motivation_header":          "Motivation",
+		"motivation_enabled":         "Vis motiverende beskeder",
+		"motivation_hint":            "En kort besked vises i toppen af forsiden og skifter hvert 5. minut. Hvor pladsen er trang, står den i stedet for titlen.",
+		"motivation_mode_label":      "Hvilke beskeder",
+		"motivation_mode_mix":        "Bland mine egne med de indbyggede",
+		"motivation_mode_own":        "Kun mine egne",
+		"motivation_own_label":       "Mine egne beskeder",
+		"motivation_own_hint":        "Én besked pr. linje.",
+		"motivation_own_placeholder": "Fx: Husk at drikke vand!",
+		"motivation_label":           "Motiverende besked",
 		"next_week":                  "Næste uge",
 		"confirm_delete_adhoc":       "Vil du slette denne opgave?",
 		"reset_week_button":          "Nulstil denne uge",
@@ -329,10 +343,20 @@ var translations = map[string]map[string]string{
 		"adhoc":                      "Ad-hoc",
 		"this_week":                  "This week",
 		"widgets_header":             "Progress",
-		"widgets_hint":               "Choose which circles appear at the top of the dashboard. Each shows how much of this week's tasks are done, and fills in at 100%.",
-		"widgets_label":              "Done this week",
+		"widgets_hint":               "Choose which circles appear at the top of the dashboard. Each shows how much of today's tasks are done, and fills in at 100%.",
+		"widgets_label":              "Done today",
 		"widget_all":                 "All tasks",
 		"widgets_include_adhoc":      "Count ad-hoc tasks",
+		"motivation_header":          "Motivation",
+		"motivation_enabled":         "Show motivational messages",
+		"motivation_hint":            "A short message is shown at the top of the dashboard and changes every 5 minutes. Where space is tight, it takes the place of the title.",
+		"motivation_mode_label":      "Which messages",
+		"motivation_mode_mix":        "Mix my own with the built-in ones",
+		"motivation_mode_own":        "Only my own",
+		"motivation_own_label":       "My own messages",
+		"motivation_own_hint":        "One message per line.",
+		"motivation_own_placeholder": "E.g.: Remember to drink water!",
+		"motivation_label":           "Motivational message",
 		"next_week":                  "Next week",
 		"confirm_delete_adhoc":       "Delete this task?",
 		"reset_week_button":          "Reset this week",
@@ -374,6 +398,8 @@ func loadPlan() error {
 					AutoResetWeek:       false,
 					CompletionWidgets:   []string{},
 					WidgetsIncludeAdHoc: true,
+					MotivationMode:      "mix",
+					MotivationMessages:  []string{},
 				},
 				WeekPlan: WeekPlan{
 					Monday:    Day{DayNameDa: "Mandag", DayNameEn: "Monday", Tasks: []Task{}},
@@ -430,6 +456,8 @@ func loadPlan() error {
 	// A missing days_shown decodes as 0, which keeps the two-week dashboard.
 	currentState.Settings.DaysShown = clampDaysShown(currentState.Settings.DaysShown)
 	currentState.Settings.CompletionWidgets = normalizeCompletionWidgets(currentState.Settings.CompletionWidgets)
+	currentState.Settings.MotivationMode = normalizeMotivationMode(currentState.Settings.MotivationMode)
+	currentState.Settings.MotivationMessages = normalizeMotivationMessages(currentState.Settings.MotivationMessages)
 	// widgets_include_adhoc defaults to true, but a missing key decodes as false.
 	var rawSettings struct {
 		Settings map[string]json.RawMessage `json:"settings"`
@@ -937,13 +965,40 @@ func parsePage(name string, funcs template.FuncMap) (*template.Template, error) 
 	)
 }
 
+// Motivation gives the motivational messages for the dashboard header, the
+// first one to show (picked at random) and all of them as JSON for app.js.
+// Show is empty when messages are turned off or there are none.
+func (td TemplateData) Motivation() (m struct{ Show, JSON string }) {
+	msgs := motivationMessages(td.State.Settings, td.Language)
+	if len(msgs) == 0 {
+		return m
+	}
+	m.Show = msgs[rand.IntN(len(msgs))]
+	if b, err := json.Marshal(msgs); err == nil {
+		m.JSON = string(b)
+	}
+	return m
+}
+
 // WidgetKeys lists every completion widget for the settings page, in the order
 // they are shown on the dashboard.
 func (TemplateData) WidgetKeys() []string { return completionWidgetKeys() }
 
-// CompletionWidgets gives the enabled completion widgets with this week's counts.
+// CompletionWidgets gives the enabled completion widgets with today's counts.
 func (td TemplateData) CompletionWidgets() []CompletionWidget {
-	return weekCompletion(td.State.WeekPlan, td.State.Settings.CompletionWidgets, td.State.Settings.WidgetsIncludeAdHoc)
+	week := td.State.WeekPlan
+	var tasks []Task
+	if day := week.DayByKey(td.CurrentDay); day != nil {
+		tasks = day.Tasks
+	}
+	// A color's circle only shows when that color has tasks today; "all" always shows.
+	shown := []CompletionWidget{}
+	for _, w := range dayCompletion(tasks, td.State.Settings.CompletionWidgets, td.State.Settings.WidgetsIncludeAdHoc) {
+		if w.Key == "all" || w.Total > 0 {
+			shown = append(shown, w)
+		}
+	}
+	return shown
 }
 
 func getTemplateData() TemplateData {
@@ -1078,6 +1133,165 @@ func normalizeTime(s string) (string, bool) {
 // taskColors are the task colors the UI offers ("default" is no color).
 var taskColors = []string{"default", "red", "green", "blue", "yellow", "purple"}
 
+// builtinMotivation holds the built-in motivational messages shown in the
+// dashboard header, per language. Index i in "da" and "en" is the same message.
+var builtinMotivation = map[string][]string{
+	"da": {
+		"Små skridt tæller også.",
+		"Én opgave ad gangen.",
+		"Du er godt i gang!",
+		"Hver lille ting gør en forskel.",
+		"I dag er en god dag at komme i gang.",
+		"Færdig er bedre end perfekt.",
+		"Fejr de små sejre.",
+		"Lidt hver dag bliver til meget.",
+		"Du kan godt!",
+		"Start med den letteste.",
+		"Godt gået indtil videre!",
+		"En ting ad gangen, i dit eget tempo.",
+		"Hvert flueben er en lille sejr.",
+		"Gode vaner bygges af små dage.",
+		"Bare fem minutter – så er du i gang.",
+		"Du gør det bedre, end du tror.",
+		"Små opgaver, stor glæde.",
+		"Tag en pause, og tag så den næste.",
+		"Det føles godt at blive færdig.",
+		"Din indsats tæller.",
+		"Fremskridt, ikke perfektion.",
+		"Der er plads til en lille sejr mere.",
+		"Hver dag er en ny chance.",
+		"Gør det lidt bedre end i går.",
+		"Det svære er at begynde.",
+		"Du har klaret værre ting end det her.",
+		"Stolt af dig!",
+		"Små ting, gjort med omhu.",
+		"Næste flueben venter på dig.",
+		"Lad dagen tælle.",
+		"Et lille skridt er stadig et skridt.",
+		"Glæd dig over det, du har nået.",
+		"Bliv ved – det virker.",
+		"I dag bygger du på i går.",
+		"Rolig og stabil vinder dagen.",
+		"Det, du gør i dag, mærkes i morgen.",
+		"Hver opgave er en gave til dig selv.",
+		"Smil – du er på vej.",
+		"Godt arbejde fortjener et smil.",
+		"Du bestemmer tempoet.",
+		"En opgave mere, og så en kop te?",
+		"Hold fast – du er næsten der.",
+		"Lidt orden giver meget ro.",
+		"Gør det for dit fremtidige jeg.",
+		"Dagens bedste følelse: færdig!",
+		"Små rutiner, store forandringer.",
+		"Du er på rette vej.",
+		"Ét flueben gør dagen lidt lysere.",
+		"Vær stolt af hvert eneste skridt.",
+		"Du kan mere, end du tror.",
+	},
+	"en": {
+		"Small steps count too.",
+		"One task at a time.",
+		"You're off to a great start!",
+		"Every little thing makes a difference.",
+		"Today is a good day to begin.",
+		"Done is better than perfect.",
+		"Celebrate the small wins.",
+		"A little every day adds up.",
+		"You've got this!",
+		"Start with the easiest one.",
+		"Nice work so far!",
+		"One thing at a time, at your own pace.",
+		"Every tick is a small victory.",
+		"Good habits are built from small days.",
+		"Just five minutes – then you're going.",
+		"You're doing better than you think.",
+		"Small tasks, big joy.",
+		"Take a break, then take the next one.",
+		"Finishing feels good.",
+		"Your effort counts.",
+		"Progress, not perfection.",
+		"There's room for one more small win.",
+		"Every day is a new chance.",
+		"Do it a little better than yesterday.",
+		"The hardest part is starting.",
+		"You've handled harder things than this.",
+		"Proud of you!",
+		"Small things, done with care.",
+		"The next tick is waiting for you.",
+		"Make today count.",
+		"A small step is still a step.",
+		"Enjoy what you've already done.",
+		"Keep going – it's working.",
+		"Today builds on yesterday.",
+		"Slow and steady wins the day.",
+		"What you do today, you'll feel tomorrow.",
+		"Every task is a gift to yourself.",
+		"Smile – you're on your way.",
+		"Good work deserves a smile.",
+		"You set the pace.",
+		"One more task, then a cup of tea?",
+		"Hang in there – you're almost there.",
+		"A little order brings a lot of calm.",
+		"Do it for future you.",
+		"Best feeling of the day: done!",
+		"Small routines, big changes.",
+		"You're on the right track.",
+		"One tick makes the day a little brighter.",
+		"Be proud of every single step.",
+		"You can do more than you think.",
+	},
+}
+
+// maxMotivationMessages and maxMotivationLen cap the user's own messages.
+const (
+	maxMotivationMessages = 200
+	maxMotivationLen      = 140
+)
+
+// normalizeMotivationMode returns "own" or, for anything else, "mix".
+func normalizeMotivationMode(mode string) string {
+	if mode == "own" {
+		return "own"
+	}
+	return "mix"
+}
+
+// normalizeMotivationMessages trims each message, drops empty and repeated
+// ones and caps their number and length. It never returns nil.
+func normalizeMotivationMessages(msgs []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, m := range msgs {
+		m = strings.Join(strings.Fields(m), " ")
+		if r := []rune(m); len(r) > maxMotivationLen {
+			m = string(r[:maxMotivationLen])
+		}
+		if m == "" || seen[m] {
+			continue
+		}
+		seen[m] = true
+		out = append(out, m)
+		if len(out) == maxMotivationMessages {
+			break
+		}
+	}
+	return out
+}
+
+// motivationMessages returns the messages the dashboard header picks from:
+// none when turned off, the user's own with "own", or the user's own plus
+// the built-in ones in lang with "mix".
+func motivationMessages(s Settings, lang string) []string {
+	if !s.MotivationEnabled {
+		return nil
+	}
+	msgs := append([]string{}, s.MotivationMessages...)
+	if s.MotivationMode != "own" {
+		msgs = append(msgs, builtinMotivation[lang]...)
+	}
+	return msgs
+}
+
 // completionWidgetKeys returns "all" followed by every task color: every
 // completion widget there is, in dashboard order.
 func completionWidgetKeys() []string {
@@ -1100,8 +1314,8 @@ func normalizeCompletionWidgets(keys []string) []string {
 	return out
 }
 
-// CompletionWidget is one completion widget on the dashboard: how many of the
-// week's tasks of one color (or of all colors, for Key "all") are done.
+// CompletionWidget is one completion widget on the dashboard: how many of
+// today's tasks of one color (or of all colors, for Key "all") are done.
 type CompletionWidget struct {
 	Key   string // "all" or a task color
 	Done  int
@@ -1116,27 +1330,25 @@ func (cw CompletionWidget) Percent() int {
 	return cw.Done * 100 / cw.Total
 }
 
-// weekCompletion counts done and total tasks in week for each widget key.
+// dayCompletion counts done and total tasks (one day's) for each widget key.
 // Ad-hoc (one-off) tasks count only when includeAdHoc is set.
-func weekCompletion(week WeekPlan, keys []string, includeAdHoc bool) []CompletionWidget {
+func dayCompletion(tasks []Task, keys []string, includeAdHoc bool) []CompletionWidget {
 	widgets := make([]CompletionWidget, 0, len(keys))
 	for _, k := range keys {
 		widgets = append(widgets, CompletionWidget{Key: k})
 	}
-	for _, d := range week.Days() {
-		for _, t := range d.Day.Tasks {
-			if t.AdHoc && !includeAdHoc {
+	for _, t := range tasks {
+		if t.AdHoc && !includeAdHoc {
+			continue
+		}
+		color := normalizeColor(t.Color)
+		for i := range widgets {
+			if widgets[i].Key != "all" && widgets[i].Key != color {
 				continue
 			}
-			color := normalizeColor(t.Color)
-			for i := range widgets {
-				if widgets[i].Key != "all" && widgets[i].Key != color {
-					continue
-				}
-				widgets[i].Total++
-				if t.Done {
-					widgets[i].Done++
-				}
+			widgets[i].Total++
+			if t.Done {
+				widgets[i].Done++
 			}
 		}
 	}
@@ -1474,6 +1686,8 @@ func main() {
 
 		req.DaysShown = clampDaysShown(req.DaysShown)
 		req.CompletionWidgets = normalizeCompletionWidgets(req.CompletionWidgets)
+		req.MotivationMode = normalizeMotivationMode(req.MotivationMode)
+		req.MotivationMessages = normalizeMotivationMessages(req.MotivationMessages)
 
 		stateMu.Lock()
 		currentState.Settings = req

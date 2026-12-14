@@ -236,6 +236,8 @@ var translations = map[string]map[string]string{
 		"days_shown_weeks":           "Denne og næste uge",
 		"days_shown_today":           "Kun i dag",
 		"days_shown_n":               "dage fra i dag",
+		"days_shown_phone_hint":      "Telefoner viser altid i dag. Swipe for at se de næste 7 dage.",
+		"phone_days_label":           "Vælg dag",
 	},
 	"en": {
 		"title":                      "Ugeplanen",
@@ -314,6 +316,8 @@ var translations = map[string]map[string]string{
 		"days_shown_weeks":           "This week and next week",
 		"days_shown_today":           "Today only",
 		"days_shown_n":               "days from today",
+		"days_shown_phone_hint":      "Phones always show today. Swipe to see the next 7 days.",
+		"phone_days_label":           "Choose day",
 	},
 }
 
@@ -644,7 +648,19 @@ type DayCard struct {
 	WeekTarget string // "current" or "next"
 	OffsetDays int    // 0 for this week, 7 for next week (used for the date label)
 	IsToday    bool   // today, with HighlightToday on
+	IDPrefix   string // "phone-" in the phone swipe view, so its ids differ from the week grid's
 	Root       *TemplateData
+}
+
+// DayOfMonth is the card's day of the month (1-31), shown in the phone view's day tabs.
+func (c DayCard) DayOfMonth() int {
+	idx := getDayIndex(c.Key) - 1
+	if idx < 0 {
+		return 0
+	}
+	now := time.Now()
+	daysFromMonday := (int(now.Weekday()) + 6) % 7
+	return now.AddDate(0, 0, idx+c.OffsetDays-daysFromMonday).Day()
 }
 
 // EveryDay fills the day name into a translation that takes one, such as
@@ -684,7 +700,28 @@ func (w WeekRenderData) Cards(root TemplateData) []DayCard {
 // UpcomingDays returns Settings.DaysShown days starting today, taken from this
 // week and, past Sunday, from next week. It is empty when DaysShown is 0.
 func (td TemplateData) UpcomingDays() []DayCard {
-	n := clampDaysShown(td.State.Settings.DaysShown)
+	return td.daysFromToday(clampDaysShown(td.State.Settings.DaysShown))
+}
+
+// phoneDaysAhead is how many days after today the phone view always offers.
+const phoneDaysAhead = 7
+
+// PhoneDays returns today and the next seven days for the phone view, where one
+// day fills the screen and the others are a swipe away. It ignores DaysShown.
+func (td TemplateData) PhoneDays() []DayCard {
+	cards := td.daysFromToday(1 + phoneDaysAhead)
+	for i := range cards {
+		cards[i].IDPrefix = "phone-"
+	}
+	return cards
+}
+
+// daysFromToday returns n days (at most 14) starting today, taken from this week
+// and, past Sunday, from next week.
+func (td TemplateData) daysFromToday(n int) []DayCard {
+	if n > 14 {
+		n = 14
+	}
 	todayIdx := getDayIndex(td.CurrentDay) - 1
 	if n == 0 || todayIdx < 0 {
 		return nil

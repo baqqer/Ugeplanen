@@ -20,6 +20,22 @@
       </div>
     </header>
 
+    {{/* Phones (body.is-mobile) see this instead of the sections below: one day at a
+         time, today first, with a swipe or a tab to reach the next seven days. */}}
+    <section class="phone-days" id="week-phone">
+      <nav class="phone-day-tabs" aria-label="{{ index .Trans "phone_days_label" }}">
+        {{ range $i, $c := .PhoneDays }}
+        <button type="button" class="phone-day-tab{{ if eq $i 0 }} is-active{{ end }}" data-index="{{ $i }}" aria-controls="phone-day-{{ $c.WeekTarget }}-{{ $c.Key }}" aria-label="{{ getDayName $c.Day $.Language }} {{ getDayDate $c.Key $.Language $c.OffsetDays }}"{{ if eq $i 0 }} aria-current="true"{{ end }}>
+          <span class="phone-day-tab-name">{{ if eq $i 0 }}{{ index $.Trans "today" }}{{ else }}{{ $c.Day.ShortName $.Language }}{{ end }}</span>
+          <span class="phone-day-tab-date">{{ $c.DayOfMonth }}</span>
+        </button>
+        {{ end }}
+      </nav>
+      <div class="phone-day-track">
+        {{ range .PhoneDays }}{{ template "daycard" . }}{{ end }}
+      </div>
+    </section>
+
     {{ if gt .State.Settings.DaysShown 0 }}
     <section class="week-section" id="week-upcoming">
       <div class="week-grid desktop-{{ .State.Settings.DesktopLayout }} mobile-{{ .State.Settings.MobileLayout }} days-{{ .State.Settings.DaysShown }}">
@@ -47,7 +63,7 @@
 </html>
 {{ define "daycard" }}
         {{ $r := .Root }}{{ $wt := .WeekTarget }}{{ $key := .Key }}
-        <div class="day-card{{ if .IsToday }} is-today{{ end }}" id="day-{{ $wt }}-{{ $key }}"{{ if .IsToday }} aria-current="date"{{ end }}>
+        <div class="day-card{{ if .IsToday }} is-today{{ end }}" id="{{ .IDPrefix }}day-{{ $wt }}-{{ $key }}"{{ if .IsToday }} aria-current="date"{{ end }}>
           <div class="day-header">
             <div class="day-heading">
               <span class="day-name">{{ getDayName .Day $r.Language }}</span>
@@ -104,11 +120,11 @@
           <div class="quick-add-task-form" hidden>
             <div class="quick-add-kind" role="radiogroup" aria-label="{{ index $r.Trans "task_kind" }}">
               <label class="quick-add-kind-option">
-                <input type="radio" name="quick-add-kind-{{ $wt }}-{{ $key }}" value="adhoc" data-placeholder="{{ index $r.Trans "add_task_this_day" }}" checked>
+                <input type="radio" name="{{ .IDPrefix }}quick-add-kind-{{ $wt }}-{{ $key }}" value="adhoc" data-placeholder="{{ index $r.Trans "add_task_this_day" }}" checked>
                 <span>{{ index $r.Trans "only_this_day" }}</span>
               </label>
               <label class="quick-add-kind-option">
-                <input type="radio" name="quick-add-kind-{{ $wt }}-{{ $key }}" value="recurring" data-placeholder="{{ .EveryDay "add_task_every" }}">
+                <input type="radio" name="{{ .IDPrefix }}quick-add-kind-{{ $wt }}-{{ $key }}" value="recurring" data-placeholder="{{ .EveryDay "add_task_every" }}">
                 <span>{{ .EveryDay "every_day" }}</span>
               </label>
             </div>

@@ -46,9 +46,50 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // --- DASHBOARD INTERACTION ---
-  // Completion widgets (header circles) count this week's tasks; a toggle on this
-  // week moves the done count of the "all" widget and of the widget for the task's color.
+  // Dashboard header: the motivational message and completion circles sit
+  // between the title and the buttons when everything fits at full size. When
+  // it doesn't (the title or message would be cut off, the message would be
+  // narrower than 9rem, or the row overflows), the header gets .is-wrapped and
+  // they move to a row of their own below.
+  const headerStatus = document.querySelector('header .header-status');
+  const fitHeader = () => {
+    if (!headerStatus) return;
+    const header = headerStatus.closest('header');
+    header.classList.remove('is-wrapped');
+    const title = header.querySelector('.header-title-text');
+    const msg = headerStatus.querySelector('.motivation');
+    const tooTight = header.scrollWidth > header.clientWidth + 1 ||
+      (title && title.scrollWidth > title.clientWidth + 1) ||
+      (msg && (msg.clientWidth < 144 || msg.scrollHeight > msg.clientHeight + 1));
+    header.classList.toggle('is-wrapped', !!tooTight);
+  };
+  fitHeader();
+  window.addEventListener('resize', fitHeader);
+
+  // Motivational message: a new one every 5 minutes.
+  const motivation = document.querySelector('header .motivation');
+  if (motivation) {
+    const text = motivation.querySelector('.motivation-text');
+    let messages = [];
+    try { messages = JSON.parse(motivation.dataset.messages || '[]'); } catch (e) { messages = []; }
+    if (messages.length > 1) {
+      setInterval(() => {
+        let next = text.textContent;
+        while (next === text.textContent) next = messages[Math.floor(Math.random() * messages.length)];
+        motivation.classList.add('is-changing');
+        setTimeout(() => {
+          text.textContent = next;
+          fitHeader();
+          motivation.classList.remove('is-changing');
+        }, 400);
+      }, 5 * 60 * 1000);
+    }
+  }
+
+  // Completion widgets (header circles) count today's tasks; a toggle on today
+  // (this week) moves the done count of the "all" widget and of the widget for the task's color.
   const completionWidgets = document.querySelector('.completion-widgets');
+  const completionToday = completionWidgets ? completionWidgets.dataset.today : '';
   const updateCompletionWidgets = (taskItem, delta) => {
     if (!completionWidgets) return;
     if (taskItem.dataset.adhoc === 'true' && completionWidgets.dataset.includeAdhoc !== 'true') return;
@@ -83,7 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         taskItem.classList.remove('is-done');
       }
-      if (weekTarget === 'current') updateCompletionWidgets(taskItem, done ? 1 : -1);
+      if (weekTarget === 'current' && day === completionToday) updateCompletionWidgets(taskItem, done ? 1 : -1);
 
       try {
         const response = await fetch('/api/toggle-task', {
@@ -102,7 +143,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast('Error: ' + err.message);
         // Revert visual toggle if API call fails
         checkbox.checked = !done;
-        if (weekTarget === 'current') updateCompletionWidgets(taskItem, done ? -1 : 1);
+        if (weekTarget === 'current' && day === completionToday) updateCompletionWidgets(taskItem, done ? -1 : 1);
         if (!done) {
           taskItem.classList.add('is-done');
         } else {
@@ -792,7 +833,8 @@ document.addEventListener('DOMContentLoaded', () => {
         'settings-language', 'settings-desktop-layout', 'settings-mobile-layout',
         'settings-show-passed-days', 'settings-highlight-today', 'settings-show-dates', 
         'settings-show-week-number', 'settings-touch-friendly-mode', 'settings-row-tap-toggle',
-        'settings-auto-reset-week', 'settings-days-shown', 'settings-widgets-include-adhoc'
+        'settings-auto-reset-week', 'settings-days-shown', 'settings-widgets-include-adhoc',
+        'settings-motivation-enabled', 'settings-motivation-mode', 'settings-motivation-messages'
       ];
       document.querySelectorAll('.settings-widget').forEach(el => el.addEventListener('change', markDirty));
       
@@ -828,7 +870,10 @@ document.addEventListener('DOMContentLoaded', () => {
           auto_reset_week: autoResetWeek,
           days_shown: daysShown,
           completion_widgets: Array.from(document.querySelectorAll('.settings-widget:checked')).map(el => el.value),
-          widgets_include_adhoc: document.getElementById('settings-widgets-include-adhoc').checked
+          widgets_include_adhoc: document.getElementById('settings-widgets-include-adhoc').checked,
+          motivation_enabled: document.getElementById('settings-motivation-enabled').checked,
+          motivation_mode: document.getElementById('settings-motivation-mode').value,
+          motivation_messages: document.getElementById('settings-motivation-messages').value.split('\n').map(m => m.trim()).filter(Boolean)
         };
 
         try {

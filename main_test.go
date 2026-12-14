@@ -711,6 +711,9 @@ func TestSettingsMigration(t *testing.T) {
 	if !currentState.Settings.WidgetsIncludeAdHoc {
 		t.Error("Expected a missing widgets_include_adhoc to default to true")
 	}
+	if currentState.Settings.MotivationEnabled || currentState.Settings.MotivationMode != "mix" || currentState.Settings.MotivationMessages == nil {
+		t.Errorf("Expected motivational messages off, mode mix and an empty list, got %v %q %#v", currentState.Settings.MotivationEnabled, currentState.Settings.MotivationMode, currentState.Settings.MotivationMessages)
+	}
 }
 
 func TestWidgetSettingsLoad(t *testing.T) {
@@ -736,19 +739,16 @@ func TestWidgetSettingsLoad(t *testing.T) {
 	}
 }
 
-func TestWeekCompletion(t *testing.T) {
-	var week WeekPlan
-	week.Monday.Tasks = []Task{
+func TestDayCompletion(t *testing.T) {
+	tasks := []Task{
 		{Title: "a", Color: "red", Done: true},
 		{Title: "b", Color: "red"},
 		{Title: "c", Color: "", Done: true},
-	}
-	week.Friday.Tasks = []Task{
 		{Title: "d", Color: "blue", Done: true},
 		{Title: "e", Color: "red", Done: true, AdHoc: true},
 	}
 
-	got := weekCompletion(week, []string{"all", "default", "red", "green"}, true)
+	got := dayCompletion(tasks, []string{"all", "default", "red", "green"}, true)
 	want := []CompletionWidget{{"all", 4, 5}, {"default", 1, 1}, {"red", 2, 3}, {"green", 0, 0}}
 	for i := range want {
 		if got[i] != want[i] {
@@ -762,9 +762,31 @@ func TestWeekCompletion(t *testing.T) {
 		t.Errorf("expected no tasks to be 0%%, got %d", p)
 	}
 
-	got = weekCompletion(week, []string{"all", "red"}, false)
+	got = dayCompletion(tasks, []string{"all", "red"}, false)
 	if got[0] != (CompletionWidget{"all", 3, 4}) || got[1] != (CompletionWidget{"red", 1, 2}) {
 		t.Errorf("without ad-hoc: got %+v", got)
+	}
+}
+
+func TestCompletionWidgetsCountToday(t *testing.T) {
+	var week WeekPlan
+	week.Monday.Tasks = []Task{{Title: "mon", Color: "red", Done: true}}
+	week.Wednesday.Tasks = []Task{{Title: "wed", Color: "red"}, {Title: "wed2", Color: "blue", Done: true}}
+	td := TemplateData{CurrentDay: "wednesday", State: AppState{WeekPlan: week, Settings: Settings{CompletionWidgets: []string{"all", "red"}, WidgetsIncludeAdHoc: true}}}
+	got := td.CompletionWidgets()
+	if got[0] != (CompletionWidget{"all", 1, 2}) || got[1] != (CompletionWidget{"red", 0, 1}) {
+		t.Errorf("expected only Wednesday's tasks to count, got %+v", got)
+	}
+
+	// A color with no tasks today gets no circle; "all" always shows.
+	td.State.Settings.CompletionWidgets = []string{"all", "red", "green"}
+	got = td.CompletionWidgets()
+	if len(got) != 2 || got[0].Key != "all" || got[1].Key != "red" {
+		t.Errorf("expected all and red only (green has no tasks today), got %+v", got)
+	}
+	td.State.WeekPlan.Wednesday.Tasks = nil
+	if got = td.CompletionWidgets(); len(got) != 1 || got[0] != (CompletionWidget{"all", 0, 0}) {
+		t.Errorf("expected only an empty all circle on a day without tasks, got %+v", got)
 	}
 }
 
@@ -808,7 +830,7 @@ func TestDashboardCompletionWidgets(t *testing.T) {
 	for _, s := range []string{
 		`data-widget="all" data-label="All tasks" data-done="1" data-total="2" title="All tasks: 1 / 2 (50%)"`,
 		`completion-widget widget-red is-complete"`, `title="Red: 1 / 1 (100%)"`, `aria-hidden="true">50%</span>`, `aria-hidden="true">100%</span>`,
-		`data-done="0" data-total="0" title="Green: 0 / 0 (0%)"`, `data-include-adhoc="true"`,
+		`data-include-adhoc="true"`,
 	} {
 		if !strings.Contains(out, s) {
 			t.Errorf("expected dashboard to contain %s", s)
@@ -816,6 +838,9 @@ func TestDashboardCompletionWidgets(t *testing.T) {
 	}
 	if strings.Contains(out, `data-widget="blue"`) {
 		t.Error("expected no widget for a color that is turned off")
+	}
+	if strings.Contains(out, `data-widget="green"`) {
+		t.Error("expected no widget for a color without tasks today")
 	}
 }
 
@@ -1417,5 +1442,99 @@ func TestFooterOnEveryPage(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestBuiltinMotivation(t *testing.T) {
+	da, en := builtinMotivation["da"], builtinMotivation["en"]
+	if len(da) < 45 || len(da) != len(en) {
+		t.Fatalf("expected about 50 messages in each language, got da=%d en=%d", len(da), len(en))
+	}
+	for _, msgs := range [][]string{da, en} {
+		for _, m := range msgs {
+			if m == "" || len([]rune(m)) > 45 {
+				t.Errorf("built-in message should be short and non-empty: %q", m)
+			}
+		}
+	}
+}
+
+func TestNormalizeMotivation(t *testing.T) {
+	if normalizeMotivationMode("own") != "own" || normalizeMotivationMode("") != "mix" || normalizeMotivationMode("x") != "mix" {
+		t.Error("unexpected motivation mode normalization")
+	}
+	got := normalizeMotivationMessages([]string{"  Go  on ", "", "Go on", "   ", strings.Repeat("a", 200)})
+	if len(got) != 2 || got[0] != "Go on" || len([]rune(got[1])) != maxMotivationLen {
+		t.Errorf("unexpected messages: %q", got)
+	}
+	if normalizeMotivationMessages(nil) == nil {
+		t.Error("expected an empty list, not nil")
+	}
+	many := make([]string, 300)
+	for i := range many {
+		many[i] = fmt.Sprint("m", i)
+	}
+	if n := len(normalizeMotivationMessages(many)); n != maxMotivationMessages {
+		t.Errorf("expected at most %d messages, got %d", maxMotivationMessages, n)
+	}
+}
+
+func TestMotivationMessages(t *testing.T) {
+	s := Settings{MotivationMessages: []string{"Mine"}, MotivationMode: "mix"}
+	if motivationMessages(s, "da") != nil {
+		t.Error("expected no messages when turned off")
+	}
+	s.MotivationEnabled = true
+	mix := motivationMessages(s, "en")
+	if len(mix) != 1+len(builtinMotivation["en"]) || mix[0] != "Mine" || mix[1] != builtinMotivation["en"][0] {
+		t.Errorf("mix should be own plus built-in English messages, got %d", len(mix))
+	}
+	s.MotivationMode = "own"
+	if got := motivationMessages(s, "da"); len(got) != 1 || got[0] != "Mine" {
+		t.Errorf("own should be only the user's messages, got %q", got)
+	}
+	s.MotivationMessages = nil
+	if got := motivationMessages(s, "da"); len(got) != 0 {
+		t.Errorf("own with no messages should show nothing, got %q", got)
+	}
+}
+
+func TestDashboardMotivation(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": getDayIndex,
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
+	}
+	tmpl, err := parsePage("dashboard.html", funcMap)
+	if err != nil {
+		t.Fatalf("Failed to parse dashboard.html: %v", err)
+	}
+	week := namedWeek("this")
+	td := TemplateData{
+		Language: "da", Trans: translations["da"], CurrentDay: "monday",
+		State: AppState{Settings: Settings{Language: "da"}, WeekPlan: week, NextWeekPlan: namedWeek("next")},
+		Weeks: []WeekRenderData{{TargetKey: "current", Title: "Denne uge", Plan: week, IsCurrent: true, WeekNum: 40}},
+	}
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, td); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), `class="motivation"`) {
+		t.Error("expected no message when turned off")
+	}
+
+	td.State.Settings.MotivationEnabled = true
+	td.State.Settings.MotivationMode = "own"
+	td.State.Settings.MotivationMessages = []string{`<b>Bliv ved</b>`}
+	buf.Reset()
+	if err := tmpl.Execute(&buf, td); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, `<span class="motivation-text">&lt;b&gt;Bliv ved&lt;/b&gt;</span>`) {
+		t.Error("expected the user's message, escaped, in the header")
+	}
+	if !strings.Contains(out, `data-messages="[&#34;\u003cb\u003eBliv ved\u003c/b\u003e&#34;]"`) {
+		t.Errorf("expected the messages as JSON for app.js, got %s", out[strings.Index(out, "data-messages"):][:80])
 	}
 }

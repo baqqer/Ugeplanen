@@ -1651,9 +1651,62 @@ body.is-mobile .site-footer {
 /* --- COMPLETION WIDGETS (circles in the dashboard header) ---
    One circle per widget in the task color: an outline while some of this
    week's tasks are left, filled once all of them are done. */
-/* The title gives way (ending in "…") when the circles need its room on a phone */
+/* Dashboard header: title, then the motivational message and completion
+   circles (.header-status), then the buttons. When they don't all fit at full
+   size, app.js adds .is-wrapped and the status gets a full-width row of its
+   own below the title and buttons. */
 .dashboard header h1 {
+  flex: 0 1 auto;
+}
+
+.header-status {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.dashboard header.is-wrapped {
+  flex-wrap: wrap;
+  row-gap: 0.75rem;
+}
+
+.dashboard header.is-wrapped h1 {
   flex: 1 1 auto;
+}
+
+.dashboard header.is-wrapped .header-status {
+  order: 3;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: 0.5rem;
+}
+
+/* On its own row the message wraps above the circles when it gets too narrow */
+.dashboard header.is-wrapped .motivation {
+  flex: 1 1 12rem;
+}
+
+/* ...and if even the row is too narrow for every circle, they shrink to 28px
+   and then scroll sideways; the page never does */
+.dashboard header.is-wrapped .completion-widgets {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.dashboard header.is-wrapped .completion-widgets::-webkit-scrollbar {
+  display: none;
+}
+
+.dashboard header.is-wrapped .completion-widget {
+  flex: 0 1 44px;
+  min-width: 28px;
 }
 
 .header-title-text {
@@ -1661,16 +1714,6 @@ body.is-mobile .site-footer {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The circles may shrink (down to 28px) on narrow screens; the buttons never do */
-.dashboard .controls {
-  flex-shrink: 1;
-  min-width: 0;
-}
-
-.dashboard .controls .btn-icon {
-  flex-shrink: 0;
 }
 
 /* --- COMPLETION WIDGETS (circles in the dashboard header) ---
@@ -1681,17 +1724,15 @@ body.is-mobile .site-footer {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  min-width: 0;
-  margin-right: 0.25rem;
+  flex-shrink: 0;
 }
 
 .completion-widget {
   --widget-color: var(--color-default);
   --ring: 3px;
   position: relative;
-  flex: 0 1 44px;
+  flex: 0 0 44px;
   width: 44px;
-  min-width: 28px;
   aspect-ratio: 1;
   display: flex;
   align-items: center;
@@ -1775,25 +1816,6 @@ body.is-mobile .site-footer {
   background: conic-gradient(var(--color-red) 0 25%, var(--color-green) 0 50%, var(--color-blue) 0 75%, var(--color-purple) 0);
 }
 
-/* Phones: with three or more circles the title text gives up its room
-   (the calendar icon stays), so circles and buttons fit on the row */
-body.is-mobile header:has(.completion-widget:nth-child(3)) .header-title-text {
-  display: none;
-}
-
-/* If even the smallest circles don't fit (e.g. iPhone SE with all seven),
-   the row of circles scrolls sideways inside the header; the page never does */
-body.is-mobile .completion-widgets {
-  gap: 0.25rem;
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-}
-
-body.is-mobile .completion-widgets::-webkit-scrollbar {
-  display: none;
-}
-
 body.is-mobile .completion-widget {
   --ring: 2.5px;
 }
@@ -1805,4 +1827,40 @@ body.is-mobile .completion-widget {
 
 .settings-widgets .settings-widgets-adhoc {
   margin-top: 0.5rem;
+}
+
+/* --- MOTIVATIONAL MESSAGE (dashboard header, left of the completion circles) ---
+   It takes only the room the title, circles and buttons leave (see .header-status). */
+.motivation {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  transition: opacity 0.4s ease;
+}
+
+.motivation.is-changing {
+  opacity: 0;
+}
+
+.settings-motivation-messages {
+  width: 100%;
+  max-width: 480px;
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  resize: vertical;
 }

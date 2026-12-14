@@ -24,6 +24,9 @@ type Task struct {
 	Done  bool   `json:"done"`
 	Color string `json:"color"`           // "default", "red", "green", "blue", "yellow", "purple"
 	AdHoc bool   `json:"adhoc,omitempty"` // Is this an ad-hoc task added on the fly?
+	// TemplateID links a week's copy of a template task to the template task it
+	// came from, so saving the template can update the copy in place.
+	TemplateID string `json:"template_id,omitempty"`
 }
 
 // Day represents a single day of the week containing its tasks.
@@ -233,6 +236,9 @@ var translations = map[string]map[string]string{
 		"this_week":                  "Denne uge",
 		"next_week":                  "Næste uge",
 		"confirm_delete_adhoc":       "Vil du slette denne opgave?",
+		"reset_week_button":          "Nulstil denne uge",
+		"reset_week_hint":            "Opgaverne fra skabelonen starter forfra som ikke klaret, og ændringer på ugens dage forsvinder. Engangsopgaver bliver.",
+		"confirm_reset_week":         "Vil du nulstille denne uge?",
 		"back":                       "Tilbage",
 		"days_shown_label":           "Dage på oversigten",
 		"days_shown_weeks":           "Denne og næste uge",
@@ -315,6 +321,9 @@ var translations = map[string]map[string]string{
 		"this_week":                  "This week",
 		"next_week":                  "Next week",
 		"confirm_delete_adhoc":       "Delete this task?",
+		"reset_week_button":          "Reset this week",
+		"reset_week_hint":            "Template tasks start over as not done, and changes made on this week's days are lost. One-off tasks stay.",
+		"confirm_reset_week":         "Reset this week?",
 		"back":                       "Back",
 		"days_shown_label":           "Days on the dashboard",
 		"days_shown_weeks":           "This week and next week",
@@ -448,6 +457,11 @@ func loadPlan() error {
 		currentState.NextWeekPlan = cloneWeekPlanFromTemplate(currentState.TemplatePlan)
 	}
 
+	// Link template-task copies saved before TemplateID existed, so the next
+	// template save keeps their done marks and dashboard edits.
+	linkTemplateCopies(&currentState.WeekPlan, currentState.TemplatePlan)
+	linkTemplateCopies(&currentState.NextWeekPlan, currentState.TemplatePlan)
+
 	return nil
 }
 
@@ -513,13 +527,7 @@ func cloneWeekPlanFromTemplate(tpl WeekPlan) WeekPlan {
 	cloneTasks := func(src Day, dayKey string) Day {
 		cloned := []Task{}
 		for i, t := range src.Tasks {
-			cloned = append(cloned, Task{
-				ID:    fmt.Sprintf("task_%s_%d_%d", dayKey, time.Now().UnixNano(), i),
-				Time:  t.Time,
-				Title: t.Title,
-				Done:  false,
-				Color: t.Color,
-			})
+			cloned = append(cloned, templateCopy(t, dayKey, i))
 		}
 		return Day{
 			DayNameDa: src.DayNameDa,
@@ -539,47 +547,43 @@ func cloneWeekPlanFromTemplate(tpl WeekPlan) WeekPlan {
 	}
 }
 
+// templateCopy makes a week's copy of template task t: a fresh ID, not done,
+// and linked to t through TemplateID.
+func templateCopy(t Task, dayKey string, i int) Task {
+	return Task{
+		ID:         fmt.Sprintf("task_%s_%d_%d", dayKey, time.Now().UnixNano(), i),
+		Time:       t.Time,
+		Title:      t.Title,
+		Done:       false,
+		Color:      t.Color,
+		TemplateID: t.ID,
+	}
+}
+
+// adHocTasks returns the ad-hoc tasks of a day.
+func adHocTasks(d Day) []Task {
+	var tasks []Task
+	for _, t := range d.Tasks {
+		if t.AdHoc {
+			tasks = append(tasks, t)
+		}
+	}
+	return tasks
+}
+
 // resetWeekPlanKeepAdHoc resets the standard template tasks in target to match tpl (with fresh IDs and unchecked status),
 // while preserving any existing ad-hoc tasks in target.
 func resetWeekPlanKeepAdHoc(target *WeekPlan, tpl WeekPlan) {
-	resetDay := func(targetDay *Day, tplDay Day, dayKey string) {
-		// 1. Gather all existing ad-hoc tasks from the target day
-		var adhocTasks []Task
-		for _, t := range targetDay.Tasks {
-			if t.AdHoc {
-				adhocTasks = append(adhocTasks, t)
-			}
+	for _, d := range tpl.Days() {
+		targetDay := target.DayByKey(d.Key)
+		tasks := []Task{}
+		for i, t := range d.Day.Tasks {
+			tasks = append(tasks, templateCopy(t, d.Key, i))
 		}
-
-		// 2. Clone the template tasks for this day (with fresh IDs, unchecked)
-		var clonedTasks []Task
-		for i, t := range tplDay.Tasks {
-			clonedTasks = append(clonedTasks, Task{
-				ID:    fmt.Sprintf("task_%s_%d_%d", dayKey, time.Now().UnixNano(), i),
-				Time:  t.Time,
-				Title: t.Title,
-				Done:  false,
-				Color: t.Color,
-			})
-		}
-
-		// 3. Combine both lists (cloned standard template tasks first, then adhoc tasks)
-		combined := append(clonedTasks, adhocTasks...)
-
-		// 4. Sort the combined list so everything remains chronological
-		sortTasks(combined)
-
-		// 5. Update target day's tasks
-		targetDay.Tasks = combined
+		tasks = append(tasks, adHocTasks(*targetDay)...)
+		sortTasks(tasks)
+		targetDay.Tasks = tasks
 	}
-
-	resetDay(&target.Monday, tpl.Monday, "monday")
-	resetDay(&target.Tuesday, tpl.Tuesday, "tuesday")
-	resetDay(&target.Wednesday, tpl.Wednesday, "wednesday")
-	resetDay(&target.Thursday, tpl.Thursday, "thursday")
-	resetDay(&target.Friday, tpl.Friday, "friday")
-	resetDay(&target.Saturday, tpl.Saturday, "saturday")
-	resetDay(&target.Sunday, tpl.Sunday, "sunday")
 }
 
 // resetWeekPlanToTemplate resets currentState.WeekPlan to currentState.TemplatePlan tasks (with fresh IDs) while preserving ad-hoc tasks.
@@ -587,9 +591,127 @@ func resetWeekPlanToTemplate() {
 	resetWeekPlanKeepAdHoc(&currentState.WeekPlan, currentState.TemplatePlan)
 }
 
-// resetNextWeekPlanToTemplate resets currentState.NextWeekPlan to currentState.TemplatePlan tasks (with fresh IDs) while preserving ad-hoc tasks.
-func resetNextWeekPlanToTemplate() {
-	resetWeekPlanKeepAdHoc(&currentState.NextWeekPlan, currentState.TemplatePlan)
+// sameTaskContent reports whether two tasks have the same title, time and color.
+func sameTaskContent(a, b Task) bool {
+	return a.Title == b.Title && a.Time == b.Time && normalizeColor(a.Color) == normalizeColor(b.Color)
+}
+
+// applyTemplateChange brings target in line with a saved template (newTpl),
+// changing only what changed in the template since oldTpl:
+//   - a new template task is added to target, not done;
+//   - a changed template task updates its copy's title, time and color, and the copy keeps its done mark;
+//   - an unchanged template task leaves its copy alone, so dashboard edits and done marks stay;
+//   - a template task removed from the template removes its copy;
+//   - a copy deleted on the dashboard is not brought back unless the template task is new.
+//
+// Ad-hoc tasks are kept as they are.
+func applyTemplateChange(target *WeekPlan, oldTpl, newTpl WeekPlan) {
+	for _, d := range newTpl.Days() {
+		targetDay := target.DayByKey(d.Key)
+		oldByID := map[string]Task{}
+		for _, t := range oldTpl.DayByKey(d.Key).Tasks {
+			oldByID[t.ID] = t
+		}
+		copies := map[string]Task{}
+		for _, t := range targetDay.Tasks {
+			if !t.AdHoc && t.TemplateID != "" {
+				if _, seen := copies[t.TemplateID]; !seen {
+					copies[t.TemplateID] = t
+				}
+			}
+		}
+
+		tasks := []Task{}
+		for i, nt := range d.Day.Tasks {
+			old, existed := oldByID[nt.ID]
+			c, hasCopy := copies[nt.ID]
+			switch {
+			case hasCopy && existed && sameTaskContent(old, nt):
+				tasks = append(tasks, c)
+			case hasCopy:
+				c.Title, c.Time, c.Color = nt.Title, nt.Time, nt.Color
+				tasks = append(tasks, c)
+			case !existed:
+				tasks = append(tasks, templateCopy(nt, d.Key, i))
+			}
+		}
+		tasks = append(tasks, adHocTasks(*targetDay)...)
+		sortTasks(tasks)
+		targetDay.Tasks = tasks
+	}
+}
+
+// ensureTemplateIDs gives every template task a unique ID. The template editor
+// sends IDs for its rows, but an empty or repeated ID would break the links
+// from the weeks' copies (TemplateID).
+func ensureTemplateIDs(tpl *WeekPlan) {
+	seen := map[string]bool{}
+	for _, d := range tpl.Days() {
+		day := tpl.DayByKey(d.Key)
+		for i := range day.Tasks {
+			if day.Tasks[i].ID == "" || seen[day.Tasks[i].ID] {
+				day.Tasks[i].ID = fmt.Sprintf("task_%s_%d_%d", d.Key, time.Now().UnixNano(), i)
+			}
+			seen[day.Tasks[i].ID] = true
+			day.Tasks[i].Done = false
+			day.Tasks[i].AdHoc = false
+			day.Tasks[i].TemplateID = ""
+		}
+	}
+}
+
+// linkTemplateCopies sets TemplateID on template-task copies in a week saved
+// before TemplateID existed. A copy is matched to a template task on the same
+// day with the same title, time and color; each template task is used once.
+func linkTemplateCopies(week *WeekPlan, tpl WeekPlan) {
+	for _, d := range tpl.Days() {
+		day := week.DayByKey(d.Key)
+		used := map[string]bool{}
+		for _, t := range day.Tasks {
+			if t.TemplateID != "" {
+				used[t.TemplateID] = true
+			}
+		}
+		for i := range day.Tasks {
+			t := &day.Tasks[i]
+			if t.AdHoc || t.TemplateID != "" {
+				continue
+			}
+			for _, tt := range d.Day.Tasks {
+				if tt.ID != "" && !used[tt.ID] && sameTaskContent(*t, tt) {
+					t.TemplateID = tt.ID
+					used[tt.ID] = true
+					break
+				}
+			}
+		}
+	}
+}
+
+// startNewWeek moves the plan forward when a new ISO week begins.
+// After exactly one week, next week becomes this week (with its ad-hoc tasks and
+// done marks), or with AutoResetWeek this week is rebuilt from the template and
+// only next week's ad-hoc tasks move along. Next week is then a fresh copy of the
+// template. After more than one week, both planned weeks are in the past, so
+// both weeks are fresh copies of the template and old ad-hoc tasks are dropped.
+// The caller holds stateMu.
+func startNewWeek(oneWeekLater bool) {
+	tpl := currentState.TemplatePlan
+	switch {
+	case !oneWeekLater:
+		currentState.WeekPlan = cloneWeekPlanFromTemplate(tpl)
+	case currentState.Settings.AutoResetWeek:
+		week := cloneWeekPlanFromTemplate(tpl)
+		for _, d := range week.Days() {
+			day := week.DayByKey(d.Key)
+			day.Tasks = append(day.Tasks, adHocTasks(*currentState.NextWeekPlan.DayByKey(d.Key))...)
+			sortTasks(day.Tasks)
+		}
+		currentState.WeekPlan = week
+	default:
+		currentState.WeekPlan = currentState.NextWeekPlan
+	}
+	currentState.NextWeekPlan = cloneWeekPlanFromTemplate(tpl)
 }
 
 // checkWeekTransition checks if the calendar week has changed. If so, it updates the saved week number.
@@ -615,19 +737,14 @@ func checkWeekTransition() {
 
 		if isOneWeekTransition {
 			if currentState.Settings.AutoResetWeek {
-				log.Println("AutoResetWeek is enabled. Automatically resetting both current and next week to standard template...")
-				resetWeekPlanToTemplate()
-				resetNextWeekPlanToTemplate()
+				log.Println("AutoResetWeek is enabled. Rebuilding this week from the template with next week's ad-hoc tasks...")
 			} else {
 				log.Println("Shifting NextWeekPlan to WeekPlan and generating new NextWeekPlan from template...")
-				currentState.WeekPlan = currentState.NextWeekPlan
-				resetNextWeekPlanToTemplate()
 			}
 		} else {
 			log.Printf("Multi-week transition detected (%d -> %d). Resetting both weeks to template...", last, currentWeek)
-			resetWeekPlanToTemplate()
-			resetNextWeekPlanToTemplate()
 		}
+		startNewWeek(isOneWeekTransition)
 
 		stateMu.Unlock()
 		savePlanAtomic()
@@ -980,16 +1097,22 @@ func addQuickTask(dayKey, timeStr, title, color, weekTarget string, recurring bo
 		days = append(days, day)
 	}
 
-	// Each copy gets its own unique timestamp ID
+	// Each copy gets its own unique timestamp ID. For a recurring task the
+	// first day is the template's; the weeks' copies link to it.
 	var newTask Task
+	templateID := ""
 	for i, day := range days {
 		newTask = Task{
-			ID:    fmt.Sprintf("task_%s_%d_%d", dayKey, time.Now().UnixNano(), i),
-			Time:  timeStr,
-			Title: title,
-			Done:  false,
-			Color: color,
-			AdHoc: !recurring,
+			ID:         fmt.Sprintf("task_%s_%d_%d", dayKey, time.Now().UnixNano(), i),
+			Time:       timeStr,
+			Title:      title,
+			Done:       false,
+			Color:      color,
+			AdHoc:      !recurring,
+			TemplateID: templateID,
+		}
+		if recurring && i == 0 {
+			templateID = newTask.ID
 		}
 		day.Tasks = append(day.Tasks, newTask)
 		sortTasks(day.Tasks)
@@ -1377,8 +1500,12 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]string{"status": "success"})
 	})
 
-	// GET: Reset week plan back to standard template plan
+	// POST: Reset this week back to the template (ad-hoc tasks stay), from the settings page
 	http.HandleFunc("/reset-week", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		stateMu.Lock()
 		resetWeekPlanToTemplate()
 		stateMu.Unlock()
@@ -1413,11 +1540,13 @@ func main() {
 			return
 		}
 
+		ensureTemplateIDs(&req)
 		stateMu.Lock()
+		oldTpl := currentState.TemplatePlan
 		currentState.TemplatePlan = req
-		// Automatically synchronize updated templates across both active weeks while preserving adhoc tasks!
-		resetWeekPlanToTemplate()
-		resetNextWeekPlanToTemplate()
+		// Carry only what changed in the template into both weeks (see applyTemplateChange)
+		applyTemplateChange(&currentState.WeekPlan, oldTpl, req)
+		applyTemplateChange(&currentState.NextWeekPlan, oldTpl, req)
 		stateMu.Unlock()
 
 		if err := savePlanAtomic(); err != nil {

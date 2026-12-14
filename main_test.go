@@ -583,10 +583,12 @@ func TestSaveTemplateUpdatesBothWeeks(t *testing.T) {
 		},
 	}
 
+	ensureTemplateIDs(&newTemplate)
 	stateMu.Lock()
+	oldTpl := currentState.TemplatePlan
 	currentState.TemplatePlan = newTemplate
-	resetWeekPlanToTemplate()
-	resetNextWeekPlanToTemplate()
+	applyTemplateChange(&currentState.WeekPlan, oldTpl, newTemplate)
+	applyTemplateChange(&currentState.NextWeekPlan, oldTpl, newTemplate)
 	stateMu.Unlock()
 
 	// Verify that both current week and next week plans have the Sunday task!
@@ -1098,5 +1100,166 @@ func TestEditTask(t *testing.T) {
 	}
 	if tpl := currentState.TemplatePlan.Monday.Tasks; len(tpl) != 1 || tpl[0].Title != "Gym" {
 		t.Error("editing or deleting on the dashboard must not change the template")
+	}
+}
+
+func TestApplyTemplateChange(t *testing.T) {
+	oldTpl := WeekPlan{Monday: Day{Tasks: []Task{
+		{ID: "t_same", Time: "08:00", Title: "Same"},
+		{ID: "t_changed", Time: "09:00", Title: "Before"},
+		{ID: "t_removed", Title: "Removed"},
+		{ID: "t_deleted_on_day", Title: "Deleted on the dashboard"},
+	}}}
+	week := WeekPlan{Monday: Day{Tasks: []Task{
+		{ID: "c_same", Time: "08:30", Title: "Edited on the dashboard", Done: true, TemplateID: "t_same"},
+		{ID: "c_changed", Time: "09:00", Title: "Before", Done: true, TemplateID: "t_changed"},
+		{ID: "c_removed", Title: "Removed", TemplateID: "t_removed"},
+		{ID: "a1", Title: "One-off", Done: true, AdHoc: true},
+	}}}
+	newTpl := WeekPlan{Monday: Day{Tasks: []Task{
+		{ID: "t_same", Time: "08:00", Title: "Same"},
+		{ID: "t_changed", Time: "10:00", Title: "After", Color: "blue"},
+		{ID: "t_deleted_on_day", Title: "Deleted on the dashboard"},
+		{ID: "t_new", Time: "07:00", Title: "New"},
+	}}}
+
+	applyTemplateChange(&week, oldTpl, newTpl)
+
+	got := map[string]Task{}
+	for _, task := range week.Monday.Tasks {
+		got[task.Title] = task
+	}
+	if len(week.Monday.Tasks) != 4 {
+		t.Fatalf("expected 4 tasks, got %d: %+v", len(week.Monday.Tasks), week.Monday.Tasks)
+	}
+	if c := got["Edited on the dashboard"]; c.ID != "c_same" || !c.Done || c.Time != "08:30" {
+		t.Errorf("unchanged template task should leave its edited, done copy alone, got %+v", c)
+	}
+	if c := got["After"]; c.ID != "c_changed" || !c.Done || c.Time != "10:00" || c.Color != "blue" {
+		t.Errorf("changed template task should update its copy and keep it done, got %+v", c)
+	}
+	if c, ok := got["New"]; !ok || c.Done || c.TemplateID != "t_new" {
+		t.Errorf("new template task should be added, not done and linked, got %+v", c)
+	}
+	if _, ok := got["Removed"]; ok {
+		t.Error("task removed from the template should be removed from the week")
+	}
+	if _, ok := got["Deleted on the dashboard"]; ok {
+		t.Error("copy deleted on the dashboard should not come back when its template task is unchanged")
+	}
+	if c := got["One-off"]; !c.AdHoc || !c.Done {
+		t.Errorf("ad-hoc task should be kept as it was, got %+v", c)
+	}
+}
+
+func TestEnsureTemplateIDs(t *testing.T) {
+	tpl := WeekPlan{
+		Monday:  Day{Tasks: []Task{{Title: "No ID", Done: true}, {ID: "dup", Title: "A"}}},
+		Tuesday: Day{Tasks: []Task{{ID: "dup", Title: "B"}}},
+	}
+	ensureTemplateIDs(&tpl)
+	ids := map[string]bool{}
+	for _, d := range tpl.Days() {
+		for _, task := range d.Day.Tasks {
+			if task.ID == "" || ids[task.ID] {
+				t.Errorf("template IDs must be unique and set, got %q", task.ID)
+			}
+			ids[task.ID] = true
+			if task.Done {
+				t.Error("template tasks are never done")
+			}
+		}
+	}
+	if tpl.Monday.Tasks[1].ID != "dup" {
+		t.Error("the first use of an ID should be kept")
+	}
+}
+
+func TestLinkTemplateCopies(t *testing.T) {
+	tpl := WeekPlan{Monday: Day{Tasks: []Task{
+		{ID: "t1", Time: "08:00", Title: "Walk", Color: "default"},
+		{ID: "t2", Time: "08:00", Title: "Walk", Color: "default"},
+	}}}
+	week := WeekPlan{Monday: Day{Tasks: []Task{
+		{ID: "c1", Time: "08:00", Title: "Walk", Color: "default", Done: true},
+		{ID: "c2", Time: "08:00", Title: "Walk", Color: "default"},
+		{ID: "c3", Title: "Edited", Color: "default"},
+		{ID: "a1", Time: "08:00", Title: "Walk", AdHoc: true},
+	}}}
+	linkTemplateCopies(&week, tpl)
+	tasks := week.Monday.Tasks
+	if tasks[0].TemplateID != "t1" || tasks[1].TemplateID != "t2" {
+		t.Errorf("copies should be linked one-to-one, got %q and %q", tasks[0].TemplateID, tasks[1].TemplateID)
+	}
+	if tasks[2].TemplateID != "" || tasks[3].TemplateID != "" {
+		t.Error("unmatched and ad-hoc tasks should stay unlinked")
+	}
+}
+
+func TestStartNewWeek(t *testing.T) {
+	setup := func(autoReset bool) {
+		currentState = AppState{
+			Settings:     Settings{AutoResetWeek: autoReset},
+			WeekPlan:     WeekPlan{Monday: Day{Tasks: []Task{{ID: "old_adhoc", Title: "Last week's one-off", AdHoc: true}, {ID: "old_tpl", Title: "Template", Done: true, TemplateID: "t1"}}}},
+			NextWeekPlan: WeekPlan{Monday: Day{Tasks: []Task{{ID: "next_adhoc", Title: "Planned one-off", AdHoc: true}, {ID: "next_tpl", Title: "Template", Done: true, TemplateID: "t1"}}}},
+			TemplatePlan: WeekPlan{Monday: Day{Tasks: []Task{{ID: "t1", Title: "Template"}}}},
+		}
+	}
+	titles := func(d Day) map[string]Task {
+		m := map[string]Task{}
+		for _, task := range d.Tasks {
+			m[task.Title] = task
+		}
+		return m
+	}
+
+	// One week later, no auto reset: next week moves forward as it is.
+	setup(false)
+	startNewWeek(true)
+	if cur := titles(currentState.WeekPlan.Monday); len(cur) != 2 || cur["Planned one-off"].ID != "next_adhoc" || !cur["Template"].Done {
+		t.Errorf("expected next week to become this week, got %+v", currentState.WeekPlan.Monday.Tasks)
+	}
+	if next := currentState.NextWeekPlan.Monday.Tasks; len(next) != 1 || next[0].AdHoc || next[0].Done {
+		t.Errorf("expected a fresh next week without ad-hoc tasks, got %+v", next)
+	}
+
+	// One week later with auto reset: fresh template plus next week's one-offs.
+	setup(true)
+	startNewWeek(true)
+	cur := titles(currentState.WeekPlan.Monday)
+	if len(cur) != 2 || cur["Template"].Done || cur["Planned one-off"].ID != "next_adhoc" {
+		t.Errorf("expected template tasks reset and next week's one-off moved, got %+v", currentState.WeekPlan.Monday.Tasks)
+	}
+	if _, ok := cur["Last week's one-off"]; ok {
+		t.Error("last week's one-off should be gone")
+	}
+	if next := currentState.NextWeekPlan.Monday.Tasks; len(next) != 1 || next[0].AdHoc {
+		t.Errorf("expected a fresh next week without ad-hoc tasks, got %+v", next)
+	}
+
+	// More than a week later: both weeks fresh from the template.
+	setup(false)
+	startNewWeek(false)
+	for _, d := range []Day{currentState.WeekPlan.Monday, currentState.NextWeekPlan.Monday} {
+		if len(d.Tasks) != 1 || d.Tasks[0].AdHoc || d.Tasks[0].Done || d.Tasks[0].TemplateID != "t1" {
+			t.Errorf("expected only a fresh template task, got %+v", d.Tasks)
+		}
+	}
+}
+
+func TestAddQuickTaskRecurringLinksCopies(t *testing.T) {
+	currentState = AppState{}
+	tpl, ok := addQuickTask("monday", "", "Read", "default", "current", true)
+	if !ok {
+		t.Fatal("expected the task to be added")
+	}
+	tplTask := currentState.TemplatePlan.Monday.Tasks[0]
+	for _, d := range []Day{currentState.WeekPlan.Monday, currentState.NextWeekPlan.Monday} {
+		if len(d.Tasks) != 1 || d.Tasks[0].TemplateID != tplTask.ID {
+			t.Errorf("week copies should link to template task %q, got %+v", tplTask.ID, d.Tasks)
+		}
+	}
+	if tplTask.TemplateID != "" || tpl.Title != "Read" {
+		t.Errorf("template task should not link to anything, got %+v", tplTask)
 	}
 }

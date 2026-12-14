@@ -306,6 +306,21 @@ async function runInteractions(browser, planPath) {
     }
   });
 
+  await step('time picker and clear button (iPad)', async () => {
+    const card = page.locator('#day-next-tuesday');
+    await card.locator('.btn-toggle-quick-add').click();
+    const time = card.locator('.quick-add-time');
+    if ((await time.getAttribute('type')) !== 'time') throw new Error('iPad did not get a native time input');
+    if (!(await card.locator('.quick-add-time-hint').isVisible())) throw new Error('"Tid (valgfri)" hint not shown on the empty time field');
+    if (await card.locator('.btn-clear-time').isVisible()) throw new Error('clear button shown before a time is set');
+    await time.fill('07:15');
+    if (!(await card.locator('.btn-clear-time').isVisible())) throw new Error('clear button not shown after setting a time');
+    await card.locator('.btn-clear-time').click();
+    if ((await time.inputValue()) !== '') throw new Error('clear button did not remove the time');
+    if (await card.locator('.btn-clear-time').isVisible()) throw new Error('clear button still shown after clearing');
+    await card.locator('.btn-quick-cancel').click();
+  });
+
   await step('quick-add ad-hoc task', async () => {
     const card = page.locator('#day-next-tuesday');
     await card.locator('.btn-toggle-quick-add').click();
@@ -378,6 +393,33 @@ async function runInteractions(browser, planPath) {
   });
 
   await context.close();
+
+  // Devices other than Apple's type the time, and it is checked.
+  const android = await browser.newContext({ ...devices['Galaxy Tab S4'] });
+  await android.addInitScript(OPEN_NEXT_WEEK);
+  const apage = await android.newPage();
+  watchPage(apage, whereRef);
+  await step('typed time is checked (Android tablet)', async () => {
+    await apage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    const card = apage.locator('#day-next-wednesday');
+    await card.locator('.btn-toggle-quick-add').click();
+    const time = card.locator('.quick-add-time');
+    if ((await time.getAttribute('type')) === 'time') throw new Error('Android got the native time input');
+    await card.locator('.quick-add-title').fill('ui-check typed time');
+    await time.fill('25:00');
+    await card.locator('.btn-quick-add').click();
+    await sleep(300);
+    if (!(await card.locator('.quick-add-time-field.is-invalid').count())) throw new Error('invalid time not marked');
+    if (readPlan(planPath).next_week_plan.wednesday.tasks.some((x) => x.title === 'ui-check typed time')) {
+      throw new Error('task with an invalid time was saved');
+    }
+    await time.fill('730');
+    if (!(await card.locator('.btn-clear-time').isVisible())) throw new Error('clear button not shown after typing a time');
+    await Promise.all([apage.waitForNavigation({ waitUntil: 'networkidle' }), card.locator('.btn-quick-add').click()]);
+    const t = readPlan(planPath).next_week_plan.wednesday.tasks.find((x) => x.title === 'ui-check typed time');
+    if (!t || t.time !== '07:30') throw new Error(`typed time not saved as 07:30 (got ${t && t.time})`);
+  });
+  await android.close();
 }
 
 // ------------------------------------------------------------------- main --

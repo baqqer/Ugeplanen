@@ -345,6 +345,7 @@ body.is-mobile .week-grid.mobile-vertical {
 
 .day-header {
   display: flex;
+  flex-wrap: wrap; /* in a narrow column the + button moves under the day name */
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.25rem;
@@ -355,10 +356,11 @@ body.is-mobile .week-grid.mobile-vertical {
 
 .day-heading {
   display: flex;
+  flex: 1 1 0;
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 0.375rem;
-  min-width: 0;
+  min-width: min-content;
   padding-top: 0.25rem;
 }
 
@@ -385,37 +387,42 @@ body.is-mobile .week-grid.mobile-vertical {
   color: rgba(255, 255, 255, 0.85);
 }
 
+/* The add button: a filled circle, so it is easy to spot on every day */
 .btn-toggle-quick-add {
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   border: none;
   border-radius: 50%;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 1.25rem;
-  font-weight: 500;
-  line-height: 1;
+  background-color: var(--primary);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   cursor: pointer;
   transition: var(--transition);
 }
 
 .btn-toggle-quick-add:hover {
-  background-color: var(--primary-light);
+  background-color: var(--primary-hover);
+}
+
+.btn-toggle-quick-add:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Today's header is already primary-colored: use a white circle there */
+.day-card.is-today .btn-toggle-quick-add {
+  background-color: #ffffff;
   color: var(--primary);
 }
 
-.day-card.is-today .btn-toggle-quick-add {
-  color: #ffffff;
-}
-
 .day-card.is-today .btn-toggle-quick-add:hover {
-  background-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(255, 255, 255, 0.85);
 }
 
 /* Task list: each task is its own small box, the task color is the left edge */
@@ -651,6 +658,91 @@ body.is-mobile .mobile-vertical .task-details {
 .quick-add-kind-option input:focus-visible + span {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* Time: the field, and a red cross that clears it once a time is set */
+.quick-add-time-field {
+  position: relative;
+  display: flex;
+  flex: 1 1 100%;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.quick-add-time-field .quick-add-time {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Native time input (Apple devices) */
+.quick-add-task-form input[type="time"] {
+  min-height: 36px;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 16px; /* 16px stops iOS from zooming in on focus */
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.quick-add-task-form input[type="time"]:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+/* A native time input shows no placeholder, so the hint sits on top of the
+   empty field. Taps go through to the input and open the picker. */
+.quick-add-time-hint {
+  display: none;
+  position: absolute;
+  left: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: calc(100% - 1rem);
+}
+
+.quick-add-time-field.has-native-time:not(.has-time) .quick-add-time-hint {
+  display: block;
+}
+
+.quick-add-time-field.has-native-time:not(.has-time) input[type="time"] {
+  color: transparent;
+}
+
+.quick-add-time-field.is-invalid .quick-add-time {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.btn-clear-time {
+  display: none;
+  flex: 0 0 36px;
+  width: 36px;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background-color: var(--danger);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.btn-clear-time:hover {
+  background-color: var(--danger-hover);
+}
+
+.quick-add-time-field.has-time .btn-clear-time {
+  display: inline-flex;
 }
 
 .quick-add-actions {
@@ -1077,10 +1169,24 @@ body.touch-friendly {
   display: none;
 }
 
-.touch-friendly .btn-toggle-quick-add,
+.touch-friendly .btn-toggle-quick-add {
+  width: 44px;
+  height: 44px;
+}
+
 .touch-friendly .btn-delete-adhoc {
   width: 40px;
   height: 40px;
+}
+
+.touch-friendly .quick-add-task-form input[type="time"] {
+  min-height: 44px;
+}
+
+.touch-friendly .btn-clear-time {
+  flex-basis: 44px;
+  width: 44px;
+  min-height: 44px;
 }
 
 .touch-friendly .quick-add-task-form textarea,
@@ -1167,6 +1273,20 @@ body.touch-friendly .task-item:active {
 }
 
 @container (max-width: 130px) {
+  /* No room beside the time: the red cross gets its own row */
+  .quick-add-time-field {
+    flex-wrap: wrap;
+  }
+
+  .quick-add-time-field .quick-add-time {
+    flex-basis: 100%;
+  }
+
+  .quick-add-time-field .btn-clear-time,
+  .touch-friendly .quick-add-time-field .btn-clear-time {
+    flex: 1 1 100%;
+  }
+
   .quick-add-task-form textarea {
     padding-left: 0.375rem;
     padding-right: 0.375rem;

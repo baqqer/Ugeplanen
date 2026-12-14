@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=10">
+  <link rel="stylesheet" href="/static/css/style.css?v=11">
 </head>
 <body class="{{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }} {{ if .State.Settings.RowTapToggle }}row-tap-toggle{{ end }} dashboard">
   <div class="container">
@@ -42,7 +42,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=10"></script>
+  <script src="/static/js/app.js?v=11"></script>
 </body>
 </html>
 {{ define "daycard" }}
@@ -54,7 +54,7 @@
               <span class="day-name-short" aria-hidden="true">{{ .Day.ShortName $r.Language }}</span>
               {{ if $r.State.Settings.ShowDates }}<span class="day-date-label">{{ getDayDate $key $r.Language .OffsetDays }}</span>{{ end }}
             </div>
-            <button class="btn-toggle-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}" title="{{ index $r.Trans "add_task" }}" aria-label="{{ index $r.Trans "add_task" }}">+</button>
+            <button class="btn-toggle-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}" title="{{ index $r.Trans "add_task" }}" aria-label="{{ index $r.Trans "add_task" }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
           </div>
           <ul class="task-list" data-no-tasks="{{ index $r.Trans "no_tasks" }}">
             {{ $hasTemplateTasks := false }}
@@ -113,7 +113,11 @@
               </label>
             </div>
             <textarea class="quick-add-title" rows="2" placeholder="{{ index $r.Trans "add_task_this_day" }}" aria-label="{{ index $r.Trans "task" }}" required></textarea>
-            <textarea class="quick-add-time" rows="1" placeholder="{{ index $r.Trans "time_optional" }}" inputmode="numeric" aria-label="{{ index $r.Trans "time_optional" }}"></textarea>
+            <div class="quick-add-time-field" data-invalid-msg="{{ index $r.Trans "invalid_time" }}">
+              <textarea class="quick-add-time" rows="1" placeholder="{{ index $r.Trans "time_optional" }}" inputmode="numeric" aria-label="{{ index $r.Trans "time_optional" }}"></textarea>
+              <span class="quick-add-time-hint" aria-hidden="true">{{ index $r.Trans "time_optional" }}</span>
+              <button class="btn-clear-time" type="button" title="{{ index $r.Trans "clear_time" }}" aria-label="{{ index $r.Trans "clear_time" }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            </div>
             <div class="quick-add-actions">
               <button class="btn btn-secondary btn-quick-cancel" type="button">{{ index $r.Trans "cancel" }}</button>
               <button class="btn btn-primary btn-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}">{{ index $r.Trans "add" }}</button>

@@ -124,9 +124,96 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Dashboard quick-add time field. Apple devices (iPhone, iPad, Mac) get a
+  // native time input, which opens the system time picker. Everything else keeps
+  // the typed field, which is checked and tidied to HH:MM. A red cross clears a
+  // time once one is set.
+  const isApple = /iphone|ipad|ipod|macintosh/i.test(navigator.userAgent || '');
+
+  // Same rules as normalizeTime in main.go: "8", "830", "8.30", "08:30" -> "08:30".
+  // Returns '' for an empty time and null for something that isn't a time.
+  const normalizeTime = (value) => {
+    const s = (value || '').trim();
+    if (!s) return '';
+    const m = /^(\d{1,2})(?:[:.]?(\d{2}))?$/.exec(s);
+    if (!m) return null;
+    const h = parseInt(m[1], 10);
+    const min = m[2] ? parseInt(m[2], 10) : 0;
+    if (h > 23 || min > 59) return null;
+    return String(h).padStart(2, '0') + ':' + String(min).padStart(2, '0');
+  };
+
+  document.querySelectorAll('.quick-add-time-field').forEach(field => {
+    let timeInput = field.querySelector('.quick-add-time');
+
+    if (isApple) {
+      const native = document.createElement('input');
+      native.type = 'time';
+      native.className = timeInput.className;
+      native.setAttribute('aria-label', timeInput.getAttribute('aria-label') || '');
+      timeInput.replaceWith(native);
+      timeInput = native;
+      field.classList.add('has-native-time');
+    }
+
+    const clearBtn = field.querySelector('.btn-clear-time');
+    const update = () => {
+      field.classList.toggle('has-time', timeInput.value.trim() !== '');
+    };
+    const markInvalid = (invalid) => {
+      field.classList.toggle('is-invalid', invalid);
+      if (invalid) {
+        timeInput.setAttribute('aria-invalid', 'true');
+      } else {
+        timeInput.removeAttribute('aria-invalid');
+      }
+    };
+
+    timeInput.addEventListener('input', () => {
+      markInvalid(false);
+      update();
+    });
+    timeInput.addEventListener('change', update);
+    if (!isApple) {
+      timeInput.addEventListener('blur', () => {
+        const t = normalizeTime(timeInput.value);
+        if (t === null) {
+          markInvalid(true);
+        } else {
+          timeInput.value = t;
+          update();
+        }
+      });
+    }
+    if (clearBtn) {
+      clearBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        timeInput.value = '';
+        markInvalid(false);
+        update();
+      });
+    }
+
+    // Lets the form's submit and reset reach the right element and checks
+    field.checkTime = () => {
+      const t = normalizeTime(timeInput.value);
+      markInvalid(t === null);
+      if (t !== null) timeInput.value = t;
+      update();
+      return t;
+    };
+    field.clearTime = () => {
+      timeInput.value = '';
+      markInvalid(false);
+      update();
+    };
+  });
+
   // Dashboard Quick-Add Form Toggle
   const resetQuickAddForm = (form) => {
-    form.querySelectorAll('textarea').forEach(input => { input.value = ''; });
+    form.querySelectorAll('.quick-add-title').forEach(input => { input.value = ''; });
+    const timeField = form.querySelector('.quick-add-time-field');
+    if (timeField && timeField.clearTime) timeField.clearTime();
     const adhoc = form.querySelector('.quick-add-kind input[value="adhoc"]');
     if (adhoc) {
       adhoc.checked = true;
@@ -251,19 +338,25 @@ document.addEventListener('DOMContentLoaded', () => {
   const quickAddButtons = document.querySelectorAll('.btn-quick-add');
   quickAddButtons.forEach(btn => {
     const card = btn.closest('.day-card');
-    const timeInput = card.querySelector('.quick-add-time');
+    const timeField = card.querySelector('.quick-add-time-field');
     const titleInput = card.querySelector('.quick-add-title');
     const day = btn.dataset.day;
     const weekTarget = btn.dataset.weekTarget || "current";
 
     const submitQuickAdd = async () => {
-      const time = timeInput.value.trim();
       const title = titleInput.value.trim();
       const kind = card.querySelector('.quick-add-kind input:checked');
       const recurring = !!kind && kind.value === 'recurring';
 
       if (!title) {
         titleInput.focus();
+        return;
+      }
+
+      const time = timeField.checkTime();
+      if (time === null) {
+        showToast(timeField.dataset.invalidMsg);
+        timeField.querySelector('.quick-add-time').focus();
         return;
       }
 
@@ -281,7 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         // Clean inputs and reload page to render newly sorted list!
-        timeInput.value = '';
+        timeField.clearTime();
         titleInput.value = '';
         window.location.reload();
       } catch (err) {
@@ -292,18 +385,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     btn.addEventListener('click', submitQuickAdd);
 
-    // Bind Enter keypress to submit task quickly!
-    titleInput.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        submitQuickAdd();
-      }
-    });
-    timeInput.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        submitQuickAdd();
-      }
+    // Enter in the title or the time adds the task
+    [titleInput, timeField.querySelector('.quick-add-time')].forEach(input => {
+      input.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitQuickAdd();
+        }
+      });
     });
   });
 

@@ -1296,9 +1296,9 @@ func TestFooterOnEveryPage(t *testing.T) {
 			for _, want := range []string{
 				`<footer class="site-footer">`,
 				year,
-				`<span class="footer-version" title="Version">v9.8.7</span>`,
-				`href="https://github.com/baqqer/Ugeplanen"`,
-				`aria-label="` + translations[lang]["footer_github"] + `"`,
+				`<a class="footer-version" href="https://github.com/baqqer/Ugeplanen"`,
+				`aria-label="Version v9.8.7, ` + translations[lang]["footer_github"] + `"`,
+				"<span>v9.8.7</span>",
 			} {
 				if !strings.Contains(out, want) {
 					t.Errorf("%s (%s): footer is missing %q", page, lang, want)

@@ -1592,7 +1592,8 @@ body.touch-friendly .task-item:active {
   }
 }
 
-/* Page footer (every page): copyright, build version and a GitHub link.
+/* Page footer (every page): copyright, and the build version with the GitHub
+   icon as one link to the repository.
    Quiet and small so it never competes with the tasks. */
 .site-footer {
   max-width: 1400px;
@@ -1609,10 +1610,6 @@ body.touch-friendly .task-item:active {
 }
 
 .footer-version {
-  font-variant-numeric: tabular-nums;
-}
-
-.footer-github {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
@@ -1624,8 +1621,8 @@ body.touch-friendly .task-item:active {
   transition: var(--transition);
 }
 
-.footer-github:hover,
-.footer-github:focus-visible {
+.footer-version:hover,
+.footer-version:focus-visible {
   color: var(--text-primary);
   background-color: var(--border);
 }

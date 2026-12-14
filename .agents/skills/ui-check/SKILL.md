@@ -65,6 +65,7 @@ Interactions on an iPad in landscape (the primary target), each verified against
 - in touch mode, tap a task row to toggle it
 - change a setting on `/settings` and save; other settings must stay unchanged
 - save the template editor without changes; the template contents must be unchanged
+- in the template editor, change a task's color with the swatches and add a row with its own color; both are saved
 
 Then, on an Android tablet: a typed time is checked (`25:00` is refused and nothing is saved, `730` is saved as `07:30`). And on an iPhone: edit a task in the one-day phone view.
 

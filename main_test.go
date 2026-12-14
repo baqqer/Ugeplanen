@@ -705,6 +705,118 @@ func TestSettingsMigration(t *testing.T) {
 	if currentState.Settings.DaysShown != 0 {
 		t.Errorf("Expected a missing days_shown to keep the two-week dashboard (0), got %d", currentState.Settings.DaysShown)
 	}
+	if len(currentState.Settings.CompletionWidgets) != 0 || currentState.Settings.CompletionWidgets == nil {
+		t.Errorf("Expected a missing completion_widgets to show no widgets (empty list), got %#v", currentState.Settings.CompletionWidgets)
+	}
+	if !currentState.Settings.WidgetsIncludeAdHoc {
+		t.Error("Expected a missing widgets_include_adhoc to default to true")
+	}
+}
+
+func TestWidgetSettingsLoad(t *testing.T) {
+	testPath := filepath.Join(t.TempDir(), "plan.json")
+	content := `{"settings": {"language": "da", "completion_widgets": ["red", "bogus", "all", "red"], "widgets_include_adhoc": false}}`
+	if err := os.WriteFile(testPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	oldPath := planPath
+	planPath = testPath
+	defer func() { planPath = oldPath }()
+
+	if err := loadPlan(); err != nil {
+		t.Fatalf("loadPlan: %v", err)
+	}
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+	if got := strings.Join(currentState.Settings.CompletionWidgets, ","); got != "all,red" {
+		t.Errorf("expected widgets cleaned to all,red, got %s", got)
+	}
+	if currentState.Settings.WidgetsIncludeAdHoc {
+		t.Error("expected a saved widgets_include_adhoc=false to stay false")
+	}
+}
+
+func TestWeekCompletion(t *testing.T) {
+	var week WeekPlan
+	week.Monday.Tasks = []Task{
+		{Title: "a", Color: "red", Done: true},
+		{Title: "b", Color: "red"},
+		{Title: "c", Color: "", Done: true},
+	}
+	week.Friday.Tasks = []Task{
+		{Title: "d", Color: "blue", Done: true},
+		{Title: "e", Color: "red", Done: true, AdHoc: true},
+	}
+
+	got := weekCompletion(week, []string{"all", "default", "red", "green"}, true)
+	want := []CompletionWidget{{"all", 4, 5}, {"default", 1, 1}, {"red", 2, 3}, {"green", 0, 0}}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("with ad-hoc: widget %d = %+v, want %+v", i, got[i], want[i])
+		}
+	}
+	if p := got[2].Percent(); p != 66 {
+		t.Errorf("expected 2 of 3 to be 66%%, got %d", p)
+	}
+	if p := got[3].Percent(); p != 0 {
+		t.Errorf("expected no tasks to be 0%%, got %d", p)
+	}
+
+	got = weekCompletion(week, []string{"all", "red"}, false)
+	if got[0] != (CompletionWidget{"all", 3, 4}) || got[1] != (CompletionWidget{"red", 1, 2}) {
+		t.Errorf("without ad-hoc: got %+v", got)
+	}
+}
+
+func TestDashboardCompletionWidgets(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": getDayIndex,
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
+	}
+	tmpl, err := parsePage("dashboard.html", funcMap)
+	if err != nil {
+		t.Fatalf("Failed to parse dashboard.html: %v", err)
+	}
+	week := namedWeek("this")
+	for _, k := range []string{"tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"} {
+		week.DayByKey(k).Tasks = nil
+	}
+	week.Monday.Tasks = []Task{{ID: "1", Title: "a", Color: "red", Done: true}, {ID: "2", Title: "b", Color: "blue"}}
+	td := TemplateData{
+		Language:   "en",
+		Trans:      translations["en"],
+		CurrentDay: "monday",
+		State:      AppState{Settings: Settings{Language: "en", WidgetsIncludeAdHoc: true}, WeekPlan: week, NextWeekPlan: namedWeek("next")},
+		Weeks:      []WeekRenderData{{TargetKey: "current", Title: "This week", Plan: week, IsCurrent: true, WeekNum: 40}},
+	}
+
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, td); err != nil {
+		t.Fatalf("Failed to execute dashboard.html: %v", err)
+	}
+	if strings.Contains(buf.String(), "completion-widgets") {
+		t.Error("expected no widgets when none are turned on")
+	}
+
+	td.State.Settings.CompletionWidgets = []string{"all", "red", "green"}
+	buf.Reset()
+	if err := tmpl.Execute(&buf, td); err != nil {
+		t.Fatalf("Failed to execute dashboard.html: %v", err)
+	}
+	out := buf.String()
+	for _, s := range []string{
+		`data-widget="all" data-label="All tasks" data-done="1" data-total="2" title="All tasks: 1 / 2 (50%)"`,
+		`completion-widget widget-red is-complete"`, `title="Red: 1 / 1 (100%)"`, `aria-hidden="true">50%</span>`, `aria-hidden="true">100%</span>`,
+		`data-done="0" data-total="0" title="Green: 0 / 0 (0%)"`, `data-include-adhoc="true"`,
+	} {
+		if !strings.Contains(out, s) {
+			t.Errorf("expected dashboard to contain %s", s)
+		}
+	}
+	if strings.Contains(out, `data-widget="blue"`) {
+		t.Error("expected no widget for a color that is turned off")
+	}
 }
 
 func TestClampDaysShown(t *testing.T) {

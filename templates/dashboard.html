@@ -9,8 +9,17 @@
 <body class="{{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }} {{ if .State.Settings.RowTapToggle }}row-tap-toggle{{ end }} dashboard">
   <div class="container">
     <header>
-      <h1>{{ index .Trans "title" }}</h1>
+      <h1><span class="header-title-text">{{ index .Trans "title" }}</span></h1>
       <div class="controls">
+        {{ with .CompletionWidgets }}
+        <div class="completion-widgets" role="list" aria-label="{{ index $.Trans "widgets_label" }}" data-include-adhoc="{{ $.State.Settings.WidgetsIncludeAdHoc }}">
+          {{ range . }}
+          {{ $label := index $.Trans (printf "color_%s" .Key) }}{{ if eq .Key "all" }}{{ $label = index $.Trans "widget_all" }}{{ end }}
+          {{ $info := printf "%s: %d / %d (%d%%)" $label .Done .Total .Percent }}
+          <span class="completion-widget widget-{{ .Key }}{{ if and .Total (eq .Done .Total) }} is-complete{{ end }}" role="listitem" data-widget="{{ .Key }}" data-label="{{ $label }}" data-done="{{ .Done }}" data-total="{{ .Total }}" title="{{ $info }}" aria-label="{{ $info }}"><span class="completion-widget-value" aria-hidden="true">{{ .Percent }}%</span></span>
+          {{ end }}
+        </div>
+        {{ end }}
         <a href="/templates" class="btn btn-secondary btn-icon" title="{{ index .Trans "manage_templates" }}" aria-label="{{ index .Trans "manage_templates" }}">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         </a>
@@ -19,6 +28,7 @@
         </a>
       </div>
     </header>
+
 
     {{/* Phones (body.is-mobile) see this instead of the sections below: one day at a
          time, today first, with a swipe or a tab to reach the next seven days. */}}

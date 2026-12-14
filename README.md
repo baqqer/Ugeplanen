@@ -16,6 +16,7 @@ Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks
 * **Days on the dashboard**: instead of the two weeks, show just today, or 2 to 7 days starting today (running into next week when needed). This setting is for tablets and desktops; phones always use the one-day view below.
 * **Add a task from the dashboard**: the `+` on each day opens a small form. Choose **Only this day** for a one-off task, or **Every <weekday>** for a task that repeats. A repeating task goes into the template for that weekday and onto that weekday in this week and next week. Pick a color with the round swatches (default: no color). The time (**Tid (valgfri)** / **Time (optional)**) can be left empty. iPhone, iPad and Mac get the system time picker; other devices type the time (e.g. `8:30` or `830`), which is checked and saved as `HH:MM`. A red × removes a chosen time, and **Cancel** (or Escape) closes the form without saving.
 * **Edit tasks from the dashboard**: the pencil next to each day's `+` turns on edit mode for that day. Tap a task to change its title, color or time, or to delete it. Changes apply to that day only; use the template editor to change every week.
+* **Completion widgets**: circles in the header, next to the icon buttons and just as tall, one per task color plus one for all tasks (a ring with every color). Each shows the percentage of this week's tasks in it that are done. A circle is an outline while some are left, and fills in once they are all done; it changes as soon as a task is ticked off. Hover or a screen reader also gives the count. Turn them on in Settings under **Fremskridt** / **Progress**. **Count ad-hoc tasks** decides whether one-off tasks are included (on by default). On phones the circles shrink to fit (and scroll sideways if even that isn't enough), and with three or more the title text makes room for them (the calendar icon stays).
 * **Calm header**: the page title on the left and two icon buttons on the right, for the template editor and settings.
 * **Footer on every page**: **Ugeplanen © <year> Donkey.dk** (the year follows the clock), the running version (the release tag such as `v0.0.3`, a numbered dev build such as `v0.0.4-dev.12` for `:dev` images, or `dev` for local builds). The version, with the GitHub icon, links to the source code on GitHub.
 
@@ -215,7 +216,9 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
     "touch_friendly_mode": false,
     "row_tap_toggle": false,
     "auto_reset_week": false,
-    "days_shown": 0
+    "days_shown": 0,
+    "completion_widgets": ["all", "red", "green"],
+    "widgets_include_adhoc": true
   },
   "week_plan": {
     "monday": {
@@ -237,6 +240,7 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
 * `week_plan` is this week, `next_week_plan` is next week and `template_plan` is the master template. All three have the same seven days.
 * `time` is empty or `HH:MM`. `color` is one of `default` (no color), `red`, `green`, `blue`, `yellow` or `purple`. `adhoc: true` marks a one-off task added on the dashboard. `template_id` links a week's copy of a template task to the template task it came from (added automatically to older files on load).
 * `days_shown` is `0` for this week and next week, or `1` to `7` for that many days starting today.
+* `completion_widgets` lists the completion widgets shown on the dashboard: `all` and/or any task color, shown in the order `all`, `default`, `red`, `green`, `blue`, `yellow`, `purple`. Empty (or missing) shows none. `widgets_include_adhoc` decides whether one-off tasks count; a missing key means `true`.
 * `last_week_num` is the ISO week last seen, used to detect a new week.
 * Older files are repaired on load: missing day names, a missing `next_week_plan` and other gaps are filled in.
 

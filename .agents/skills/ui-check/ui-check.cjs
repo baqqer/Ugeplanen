@@ -61,7 +61,9 @@ const DEFAULT_SETTINGS = {
   language: 'da', desktop_layout: 'horizontal', mobile_layout: 'vertical',
   show_passed_days: true, highlight_today: true, show_dates: true, show_week_number: true,
   touch_friendly_mode: false, row_tap_toggle: false, auto_reset_week: false, days_shown: 0,
+  completion_widgets: [], widgets_include_adhoc: true,
 };
+const ALL_WIDGETS = ['all', 'default', 'red', 'green', 'blue', 'yellow', 'purple'];
 
 const MIN_TOUCH_TARGET = 40; // px, smallest acceptable tap target in touch-friendly mode
 
@@ -218,7 +220,8 @@ async function runMatrix(browser) {
   for (const language of languages) {
     for (const mode of modes) {
       // days3: the dashboard shows 3 days starting today instead of two weeks.
-      await saveSettings({ language, touch_friendly_mode: mode === 'touch', row_tap_toggle: mode === 'touch', days_shown: mode === 'days3' ? 3 : 0 });
+      // touch and days3 also turn on every completion widget at the top of the dashboard.
+      await saveSettings({ language, touch_friendly_mode: mode === 'touch', row_tap_toggle: mode === 'touch', days_shown: mode === 'days3' ? 3 : 0, completion_widgets: mode === 'default' ? [] : ALL_WIDGETS });
       for (const vp of viewports) {
         for (const scheme of schemes) {
           const context = await browser.newContext({ ...vp.context, colorScheme: scheme });
@@ -272,6 +275,35 @@ async function runInteractions(browser, planPath) {
     await sleep(200);
     const t = readPlan(planPath).next_week_plan.monday.tasks.find((x) => x.id === id);
     if (!t || !t.done) throw new Error('task not saved as done in plan.json');
+  });
+
+  await step('completion widgets follow a toggle', async () => {
+    await saveSettings({ language: 'da', completion_widgets: ['all', 'green'] });
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    const read = async (key) => {
+      const w = page.locator(`.completion-widget[data-widget="${key}"]`);
+      return { done: Number(await w.getAttribute('data-done')), total: Number(await w.getAttribute('data-total')), text: await w.getAttribute('title'), complete: await w.evaluate((el) => el.classList.contains('is-complete')), value: await w.locator('.completion-widget-value').textContent() };
+    };
+    const allBefore = await read('all');
+    const greenBefore = await read('green');
+    const id = await page.locator('#day-current-monday .task-item.color-green:not(.is-done)').first().getAttribute('data-task-id');
+    const row = page.locator(`#day-current-monday .task-item[data-task-id="${id}"]`);
+    await row.locator('.checkmark').click();
+    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    const allAfter = await read('all');
+    const greenAfter = await read('green');
+    if (allAfter.done !== allBefore.done + 1 || greenAfter.done !== greenBefore.done + 1) throw new Error(`widgets did not count the toggle: all ${allBefore.done}->${allAfter.done}, green ${greenBefore.done}->${greenAfter.done}`);
+    const want = `Grøn: ${greenAfter.done} / ${greenAfter.total} (${Math.floor(greenAfter.done * 100 / greenAfter.total)}%)`;
+    if (greenAfter.text !== want) throw new Error(`green widget says ${greenAfter.text}, want ${want}`);
+    if (greenAfter.complete !== (greenAfter.done === greenAfter.total)) throw new Error('green circle filled state is wrong');
+    if (greenAfter.value !== `${Math.floor(greenAfter.done * 100 / greenAfter.total)}%`) throw new Error(`green circle shows ${greenAfter.value}`);
+    await page.reload({ waitUntil: 'networkidle' });
+    const reloaded = await read('green');
+    if (reloaded.done !== greenAfter.done || reloaded.total !== greenAfter.total) throw new Error('server count differs from the live count after reload');
+    await row.locator('.checkmark').click();
+    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    await saveSettings({ language: 'da' });
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
   });
 
   await step('cancel quick-add', async () => {
@@ -400,6 +432,9 @@ async function runInteractions(browser, planPath) {
     await page.goto(BASE + '/settings', { waitUntil: 'networkidle' });
     await page.locator('label.checkbox-container:has(#settings-show-dates)').click();
     if (await page.locator('#settings-show-dates').isChecked()) throw new Error('clicking the label did not uncheck show_dates');
+    await page.locator('label.checkbox-container:has(.settings-widget[value=red])').click();
+    await page.locator('label.checkbox-container:has(.settings-widget[value=all])').click();
+    await page.locator('label.checkbox-container:has(#settings-widgets-include-adhoc)').click();
     await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/api/save')),
       page.locator('#btn-save-settings').click(),
@@ -408,6 +443,8 @@ async function runInteractions(browser, planPath) {
     const s = readPlan(planPath).settings;
     if (s.show_dates !== false) throw new Error('show_dates not saved as false');
     if (s.language !== 'da' || s.show_week_number !== true) throw new Error('other settings changed unexpectedly');
+    if ((s.completion_widgets || []).join(',') !== 'all,red') throw new Error(`widgets saved as ${JSON.stringify(s.completion_widgets)}, want all,red`);
+    if (s.widgets_include_adhoc !== false) throw new Error('widgets_include_adhoc not saved as false');
     await saveSettings({ language: 'da' });
   });
 
@@ -455,6 +492,35 @@ async function runInteractions(browser, planPath) {
     for (const d of DAYS) {
       if (plan.week_plan[d].tasks.some((x) => !x.adhoc && x.done)) throw new Error(`template task on ${d} still done after reset`);
     }
+  });
+
+  await step('pick a color with the swatches in the template editor', async () => {
+    await page.goto(BASE + '/templates', { waitUntil: 'networkidle' });
+    const body = page.locator('#tasks-body-wednesday');
+    const row = body.locator('.task-row', { has: page.locator('.input-title[value="Morgenmad"]') });
+    if ((await row.locator('.quick-add-color input:checked').getAttribute('value')) !== 'green') {
+      throw new Error('saved color not shown as the checked swatch');
+    }
+    await row.locator('.quick-add-color:has(input[value=yellow])').click();
+    // A new row gets its own swatch group, starting at the default color
+    await page.locator('.btn-add-task[data-day=wednesday]').click();
+    const newRow = body.locator('.task-row').last();
+    if ((await newRow.locator('.quick-add-color input:checked').getAttribute('value')) !== 'default') {
+      throw new Error('a new row does not start at the default color');
+    }
+    if ((await row.locator('.quick-add-color input:checked').getAttribute('value')) !== 'yellow') {
+      throw new Error('adding a row changed another row\'s color');
+    }
+    await newRow.locator('.input-title').fill('ui-check swatch');
+    await newRow.locator('.quick-add-color:has(input[value=red])').click();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/save-template')),
+      page.locator('#btn-save-template-form').click(),
+    ]);
+    await sleep(300);
+    const tasks = readPlan(planPath).template_plan.wednesday.tasks;
+    if (tasks.find((t) => t.title === 'Morgenmad').color !== 'yellow') throw new Error('changed color not saved');
+    if ((tasks.find((t) => t.title === 'ui-check swatch') || {}).color !== 'red') throw new Error('new row color not saved');
   });
 
   await context.close();

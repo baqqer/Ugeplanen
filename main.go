@@ -175,6 +175,8 @@ var translations = map[string]map[string]string{
 		"time_optional":              "Tid (valgfri)",
 		"invalid_time":               "Ugyldigt tidspunkt. Skriv fx 8:30 eller 17:00.",
 		"clear_time":                 "Fjern tid",
+		"edit_tasks":                 "Rediger dagens opgaver",
+		"save_short":                 "Gem",
 		"delete":                     "Slet",
 		"time":                       "Tid",
 		"task":                       "Opgave",
@@ -255,6 +257,8 @@ var translations = map[string]map[string]string{
 		"time_optional":              "Time (optional)",
 		"invalid_time":               "Invalid time. Type e.g. 8:30 or 17:00.",
 		"clear_time":                 "Remove time",
+		"edit_tasks":                 "Edit this day's tasks",
+		"save_short":                 "Save",
 		"delete":                     "Delete",
 		"time":                       "Time",
 		"task":                       "Task",
@@ -908,6 +912,49 @@ func normalizeColor(color string) string {
 	return "default"
 }
 
+// TaskEdit is the new content for a task edited on the dashboard.
+type TaskEdit struct {
+	Title string
+	Time  string
+	Color string
+}
+
+func (e TaskEdit) apply(t *Task) {
+	t.Title = e.Title
+	t.Time = e.Time
+	t.Color = e.Color
+}
+
+// editTask changes or (with remove set) deletes one task of one day on the
+// dashboard. It never touches the template or the other week. It returns false
+// if the task isn't found. It takes stateMu itself; the caller saves the plan.
+func editTask(dayKey, weekTarget, taskID string, remove bool, e TaskEdit) bool {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+
+	plan := &currentState.WeekPlan
+	if weekTarget == "next" {
+		plan = &currentState.NextWeekPlan
+	}
+	day := plan.DayByKey(dayKey)
+	if day == nil {
+		return false
+	}
+	for i := range day.Tasks {
+		if day.Tasks[i].ID != taskID {
+			continue
+		}
+		if remove {
+			day.Tasks = append(day.Tasks[:i], day.Tasks[i+1:]...)
+		} else {
+			e.apply(&day.Tasks[i])
+			sortTasks(day.Tasks)
+		}
+		return true
+	}
+	return false
+}
+
 // addQuickTask adds a task from the dashboard's quick-add form. An ad-hoc task
 // (with the given color) goes on that day of this week or next week (weekTarget). A recurring task goes
 // on that weekday in the template, this week and next week. It returns false
@@ -1267,45 +1314,55 @@ func main() {
 			return
 		}
 
-		stateMu.Lock()
-		var found bool
-
-		deleteTask := func(day *Day) {
-			newTasks := []Task{}
-			for _, t := range day.Tasks {
-				if t.ID == req.TaskID {
-					found = true
-				} else {
-					newTasks = append(newTasks, t)
-				}
-			}
-			day.Tasks = newTasks
+		if !editTask(req.Day, req.WeekTarget, req.TaskID, true, TaskEdit{}) {
+			http.Error(w, "Task not found", http.StatusNotFound)
+			return
 		}
 
-		plan := &currentState.WeekPlan
-		if req.WeekTarget == "next" {
-			plan = &currentState.NextWeekPlan
+		if err := savePlanAtomic(); err != nil {
+			log.Printf("Error saving plan: %v", err)
+			http.Error(w, "Failed to save to database", http.StatusInternalServerError)
+			return
 		}
 
-		switch req.Day {
-		case "monday":
-			deleteTask(&plan.Monday)
-		case "tuesday":
-			deleteTask(&plan.Tuesday)
-		case "wednesday":
-			deleteTask(&plan.Wednesday)
-		case "thursday":
-			deleteTask(&plan.Thursday)
-		case "friday":
-			deleteTask(&plan.Friday)
-		case "saturday":
-			deleteTask(&plan.Saturday)
-		case "sunday":
-			deleteTask(&plan.Sunday)
-		}
-		stateMu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]string{"status": "success"})
+	})
 
-		if !found {
+	// API: Edit a task on one day from the dashboard (see editTask)
+	http.HandleFunc("/api/update-task", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var req struct {
+			Day        string `json:"day"`
+			TaskID     string `json:"task_id"`
+			WeekTarget string `json:"week_target"` // "current" or "next"
+			Title      string `json:"title"`
+			Time       string `json:"time"`
+			Color      string `json:"color"`
+		}
+
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid request body", http.StatusBadRequest)
+			return
+		}
+
+		title := strings.TrimSpace(req.Title)
+		if title == "" {
+			http.Error(w, "Title is required", http.StatusBadRequest)
+			return
+		}
+		timeStr, ok := normalizeTime(req.Time)
+		if !ok {
+			http.Error(w, "Invalid time", http.StatusBadRequest)
+			return
+		}
+
+		edit := TaskEdit{Title: title, Time: timeStr, Color: normalizeColor(req.Color)}
+		if !editTask(req.Day, req.WeekTarget, req.TaskID, false, edit) {
 			http.Error(w, "Task not found", http.StatusNotFound)
 			return
 		}

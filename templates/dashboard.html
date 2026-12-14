@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=12">
+  <link rel="stylesheet" href="/static/css/style.css?v=14">
 </head>
 <body class="{{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }} {{ if .State.Settings.RowTapToggle }}row-tap-toggle{{ end }} dashboard">
   <div class="container">
@@ -58,7 +58,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=12"></script>
+  <script src="/static/js/app.js?v=14"></script>
 </body>
 </html>
 {{ define "daycard" }}
@@ -70,14 +70,17 @@
               <span class="day-name-short" aria-hidden="true">{{ .Day.ShortName $r.Language }}</span>
               {{ if $r.State.Settings.ShowDates }}<span class="day-date-label">{{ getDayDate $key $r.Language .OffsetDays }}</span>{{ end }}
             </div>
-            <button class="btn-toggle-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}" title="{{ index $r.Trans "add_task" }}" aria-label="{{ index $r.Trans "add_task" }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            <div class="day-actions">
+              <button class="btn-toggle-edit" type="button" aria-pressed="false" title="{{ index $r.Trans "edit_tasks" }}" aria-label="{{ index $r.Trans "edit_tasks" }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button
+              ><button class="btn-toggle-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}" title="{{ index $r.Trans "add_task" }}" aria-label="{{ index $r.Trans "add_task" }}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            </div>
           </div>
           <ul class="task-list" data-no-tasks="{{ index $r.Trans "no_tasks" }}">
             {{ $hasTemplateTasks := false }}
             {{ range .Day.Tasks }}
               {{ if not .AdHoc }}
                 {{ $hasTemplateTasks = true }}
-                <li class="task-item {{ if .Done }}is-done{{ end }} color-{{ if .Color }}{{ .Color }}{{ else }}default{{ end }}">
+                <li class="task-item {{ if .Done }}is-done{{ end }} color-{{ if .Color }}{{ .Color }}{{ else }}default{{ end }}" data-task-id="{{ .ID }}" data-title="{{ .Title }}" data-time="{{ .Time }}" data-color="{{ if .Color }}{{ .Color }}{{ else }}default{{ end }}">
                   <label class="checkbox-container">
                     <input type="checkbox" class="task-checkbox" data-week-target="{{ $wt }}" data-day="{{ $key }}" data-task-id="{{ .ID }}" {{ if .Done }}checked{{ end }}>
                     <span class="checkmark"></span>
@@ -86,6 +89,7 @@
                     {{ if .Time }}<span class="task-time">{{ .Time }}</span>{{ end }}
                     <span class="task-title">{{ .Title }}</span>
                   </div>
+                  <span class="task-edit-hint" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
                 </li>
               {{ end }}
             {{ end }}
@@ -97,7 +101,7 @@
               <li class="adhoc-divider">{{ index $r.Trans "adhoc" }}</li>
               {{ range .Day.Tasks }}
                 {{ if .AdHoc }}
-                  <li class="task-item adhoc-task-item {{ if .Done }}is-done{{ end }} color-{{ if .Color }}{{ .Color }}{{ else }}default{{ end }}">
+                  <li class="task-item adhoc-task-item {{ if .Done }}is-done{{ end }} color-{{ if .Color }}{{ .Color }}{{ else }}default{{ end }}" data-task-id="{{ .ID }}" data-title="{{ .Title }}" data-time="{{ .Time }}" data-color="{{ if .Color }}{{ .Color }}{{ else }}default{{ end }}" data-adhoc="true">
                     <label class="checkbox-container">
                       <input type="checkbox" class="task-checkbox" data-week-target="{{ $wt }}" data-day="{{ $key }}" data-task-id="{{ .ID }}" {{ if .Done }}checked{{ end }}>
                       <span class="checkmark"></span>
@@ -106,6 +110,7 @@
                       {{ if .Time }}<span class="task-time">{{ .Time }}</span>{{ end }}
                       <span class="task-title">{{ .Title }}</span>
                     </div>
+                    <span class="task-edit-hint" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
                     <button class="btn-delete-adhoc" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}" data-task-id="{{ .ID }}" data-confirm="{{ index $r.Trans "confirm_delete_adhoc" }}" title="{{ index $r.Trans "delete" }}" aria-label="{{ index $r.Trans "delete" }}">×</button>
                   </li>
                 {{ end }}
@@ -145,6 +150,27 @@
             <div class="quick-add-actions">
               <button class="btn btn-secondary btn-quick-cancel" type="button">{{ index $r.Trans "cancel" }}</button>
               <button class="btn btn-primary btn-quick-add" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}">{{ index $r.Trans "add" }}</button>
+            </div>
+          </div>
+          <div class="task-edit-form" hidden data-confirm-delete="{{ index $r.Trans "confirm_delete_adhoc" }}">
+            <textarea class="task-edit-title" rows="2" aria-label="{{ index $r.Trans "task" }}" required></textarea>
+            <div class="quick-add-colors" role="radiogroup" aria-label="{{ index $r.Trans "color" }}">
+              {{ range $c := $r.TaskColors }}
+              <label class="quick-add-color" title="{{ index $r.Trans (printf "color_%s" $c) }}">
+                <input type="radio" name="{{ $.IDPrefix }}task-edit-color-{{ $wt }}-{{ $key }}" value="{{ $c }}" aria-label="{{ index $r.Trans (printf "color_%s" $c) }}">
+                <span class="swatch swatch-{{ $c }}" aria-hidden="true"></span>
+              </label>
+              {{ end }}
+            </div>
+            <div class="quick-add-time-field" data-invalid-msg="{{ index $r.Trans "invalid_time" }}">
+              <textarea class="quick-add-time" rows="1" placeholder="{{ index $r.Trans "time_optional" }}" inputmode="numeric" aria-label="{{ index $r.Trans "time_optional" }}"></textarea>
+              <span class="quick-add-time-hint" aria-hidden="true">{{ index $r.Trans "time_optional" }}</span>
+              <button class="btn-clear-time" type="button" title="{{ index $r.Trans "clear_time" }}" aria-label="{{ index $r.Trans "clear_time" }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            </div>
+            <div class="quick-add-actions">
+              <button class="btn btn-danger btn-task-delete" type="button">{{ index $r.Trans "delete" }}</button>
+              <button class="btn btn-secondary btn-task-edit-cancel" type="button">{{ index $r.Trans "cancel" }}</button>
+              <button class="btn btn-primary btn-task-save" type="button" data-week-target="{{ $wt }}" data-day="{{ $key }}">{{ index $r.Trans "save_short" }}</button>
             </div>
           </div>
         </div>

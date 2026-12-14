@@ -264,6 +264,11 @@ document.addEventListener('DOMContentLoaded', () => {
       markInvalid(false);
       update();
     };
+    field.setTime = (value) => {
+      timeInput.value = value || '';
+      markInvalid(false);
+      update();
+    };
   });
 
   // Dashboard Quick-Add Form Toggle
@@ -298,6 +303,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.quick-add-task-form').forEach(f => {
           if (!f.hidden) closeQuickAddForm(f);
         });
+        setEditMode(card, false);
         form.hidden = false;
         if (titleInput) titleInput.focus();
       } else {
@@ -329,6 +335,124 @@ document.addEventListener('DOMContentLoaded', () => {
       if (e.key === 'Escape') {
         e.preventDefault();
         cancel();
+      }
+    });
+  });
+
+  // Dashboard edit mode: the pencil in a day's header lets you tap a task to
+  // edit or delete it. Changes apply to that day only; the template editor
+  // changes every week.
+  const closeTaskEditor = (card) => {
+    const form = card.querySelector('.task-edit-form');
+    if (form) form.hidden = true;
+    card.querySelectorAll('.task-item.is-being-edited').forEach(li => li.classList.remove('is-being-edited'));
+  };
+
+  const setEditMode = (card, on) => {
+    card.classList.toggle('is-editing', on);
+    const btn = card.querySelector('.btn-toggle-edit');
+    if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (!on) closeTaskEditor(card);
+  };
+
+  document.querySelectorAll('.btn-toggle-edit').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const card = btn.closest('.day-card');
+      const on = !card.classList.contains('is-editing');
+      if (on) {
+        const quickAdd = card.querySelector('.quick-add-task-form');
+        if (quickAdd && !quickAdd.hidden) closeQuickAddForm(quickAdd);
+      }
+      setEditMode(card, on);
+    });
+  });
+
+  const openTaskEditor = (card, li) => {
+    const form = card.querySelector('.task-edit-form');
+    if (!form) return;
+    closeTaskEditor(card);
+    li.classList.add('is-being-edited');
+    form.dataset.taskId = li.dataset.taskId;
+    form.querySelector('.task-edit-title').value = li.dataset.title || '';
+    const color = form.querySelector(`.quick-add-colors input[value="${li.dataset.color || 'default'}"]`)
+      || form.querySelector('.quick-add-colors input[value="default"]');
+    if (color) color.checked = true;
+    const timeField = form.querySelector('.quick-add-time-field');
+    if (timeField && timeField.setTime) timeField.setTime(li.dataset.time);
+    form.hidden = false;
+    form.querySelector('.task-edit-title').focus();
+  };
+
+  document.querySelectorAll('.day-card .task-list').forEach(list => {
+    // Capture phase, so in edit mode a tap opens the editor instead of ticking the task
+    list.addEventListener('click', (e) => {
+      const card = list.closest('.day-card');
+      if (!card.classList.contains('is-editing')) return;
+      const li = e.target.closest('.task-item');
+      if (!li) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openTaskEditor(card, li);
+    }, true);
+  });
+
+  document.querySelectorAll('.task-edit-form').forEach(form => {
+    const card = form.closest('.day-card');
+    const saveBtn = form.querySelector('.btn-task-save');
+    const day = saveBtn.dataset.day;
+    const weekTarget = saveBtn.dataset.weekTarget || 'current';
+    const titleInput = form.querySelector('.task-edit-title');
+    const timeField = form.querySelector('.quick-add-time-field');
+
+    const send = async (url, body) => {
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!response.ok) throw new Error('Failed to save task');
+        window.location.reload();
+      } catch (err) {
+        console.error(err);
+        showToast('Error: ' + err.message);
+      }
+    };
+
+    const save = () => {
+      const title = titleInput.value.trim();
+      if (!title) {
+        titleInput.focus();
+        return;
+      }
+      const time = timeField.checkTime();
+      if (time === null) {
+        showToast(timeField.dataset.invalidMsg);
+        timeField.querySelector('.quick-add-time').focus();
+        return;
+      }
+      const colorInput = form.querySelector('.quick-add-colors input:checked');
+      send('/api/update-task', {
+        day, week_target: weekTarget, task_id: form.dataset.taskId,
+        title, time, color: colorInput ? colorInput.value : 'default'
+      });
+    };
+
+    saveBtn.addEventListener('click', save);
+    form.querySelector('.btn-task-edit-cancel').addEventListener('click', () => closeTaskEditor(card));
+    form.querySelector('.btn-task-delete').addEventListener('click', () => {
+      if (!confirm(form.dataset.confirmDelete || 'Delete this task?')) return;
+      send('/api/delete-task', { day, week_target: weekTarget, task_id: form.dataset.taskId });
+    });
+
+    form.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeTaskEditor(card);
+      } else if (e.key === 'Enter' && (e.target === titleInput || e.target.classList.contains('quick-add-time'))) {
+        e.preventDefault();
+        save();
       }
     });
   });

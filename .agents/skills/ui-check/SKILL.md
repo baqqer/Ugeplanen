@@ -55,19 +55,19 @@ Checks:
 - no horizontal scrolling; if there is any, the element that sticks out is named
 - the dashboard shows task titles literally (HTML escaping works)
 
-Interactions on an iPad in landscape (the primary target), each verified against `plan.json`:
+Interactions on the week grid, which only desktop browsers show (phones and tablets get the swipe view, checked after), run in desktop Safari, each verified against `plan.json`:
 - tick a task's checkbox
 - open the quick-add form and close it with Cancel and Escape (nothing is saved)
 - quick-add a recurring task ("Hver tirsdag") and check it lands in the template and both weeks
 - with the day's edit button: edit that task on next week's Tuesday (tapping doesn't tick it; the template and this week stay the same), then delete it
-- on the iPad, the time field is the native time picker, shows the "Tid (valgfri)" hint, and the red cross clears a set time
+- with an Apple user agent, the time field is the native time picker, shows the "Tid (valgfri)" hint, and the red cross clears a set time
 - quick-add an ad-hoc task in red (checks the color is saved and shown), then delete it (the confirm dialog is accepted)
 - in touch mode, tap a task row to toggle it
 - change a setting on `/settings` and save; other settings must stay unchanged
 - save the template editor without changes; the template contents must be unchanged
 - in the template editor, change a task's color with the swatches and add a row with its own color; both are saved
 
-Then, on an Android tablet: a typed time is checked (`25:00` is refused and nothing is saved, `730` is saved as `07:30`). And on an iPhone: edit a task in the one-day phone view.
+Then, in desktop Chrome: a typed time is checked (`25:00` is refused and nothing is saved, `730` is saved as `07:30`). Then the swipe view: an iPad in landscape shows 5 days side by side, an iPad in portrait 4, an Android tablet 3 and an iPhone 1, out of 8 in all, with that many tabs highlighted, and tapping the last tab brings its day into view; on the iPad a task is ticked off in the swipe view; on an iPhone a task is edited there.
 
 ## What you still have to look at
 

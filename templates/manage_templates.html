@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "manage_templates" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=14">
+  <link rel="stylesheet" href="/static/css/style.css?v=15">
 </head>
 <body class="edit-page templates-page {{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }}">
   <div class="container">
@@ -42,14 +42,9 @@
                 <td><input type="text" class="input-time" value="{{ .Time }}" placeholder="00:00" aria-label="{{ index $.Trans "time" }}"></td>
                 <td><input type="text" class="input-title" value="{{ .Title }}" placeholder="{{ index $.Trans "task" }}" aria-label="{{ index $.Trans "task" }}" required></td>
                 <td>
-                  <select class="input-color" aria-label="{{ index $.Trans "color" }}">
-                    <option value="default" {{ if (or (eq .Color "") (eq .Color "default")) }}selected{{ end }}>{{ index $.Trans "color_default" }}</option>
-                    <option value="red" {{ if eq .Color "red" }}selected{{ end }}>{{ index $.Trans "color_red" }}</option>
-                    <option value="green" {{ if eq .Color "green" }}selected{{ end }}>{{ index $.Trans "color_green" }}</option>
-                    <option value="blue" {{ if eq .Color "blue" }}selected{{ end }}>{{ index $.Trans "color_blue" }}</option>
-                    <option value="yellow" {{ if eq .Color "yellow" }}selected{{ end }}>{{ index $.Trans "color_yellow" }}</option>
-                    <option value="purple" {{ if eq .Color "purple" }}selected{{ end }}>{{ index $.Trans "color_purple" }}</option>
-                  </select>
+                  {{ $color := .Color }}<div class="quick-add-colors input-color" role="radiogroup" aria-label="{{ index $.Trans "color" }}">
+                    {{ range $c := $.TaskColors }}<label class="quick-add-color" title="{{ index $.Trans (printf "color_%s" $c) }}"><input type="radio" value="{{ $c }}" aria-label="{{ index $.Trans (printf "color_%s" $c) }}"{{ if or (eq $c $color) (and (eq $c "default") (eq $color "")) }} checked{{ end }}><span class="swatch swatch-{{ $c }}" aria-hidden="true"></span></label>{{ end }}
+                  </div>
                 </td>
                 <td>
                   <div class="row-actions">
@@ -93,14 +88,9 @@
                 <td><input type="text" class="input-time" value="" placeholder="00:00" aria-label="{{ index $.Trans "time" }}"></td>
                 <td><input type="text" class="input-title" value="" placeholder="{{ index $.Trans "task" }}" aria-label="{{ index $.Trans "task" }}" required></td>
                 <td>
-                  <select class="input-color" aria-label="{{ index $.Trans "color" }}">
-                    <option value="default" selected>{{ index $.Trans "color_default" }}</option>
-                    <option value="red">{{ index $.Trans "color_red" }}</option>
-                    <option value="green">{{ index $.Trans "color_green" }}</option>
-                    <option value="blue">{{ index $.Trans "color_blue" }}</option>
-                    <option value="yellow">{{ index $.Trans "color_yellow" }}</option>
-                    <option value="purple">{{ index $.Trans "color_purple" }}</option>
-                  </select>
+                  <div class="quick-add-colors input-color" role="radiogroup" aria-label="{{ index $.Trans "color" }}">
+                    {{ range $c := $.TaskColors }}<label class="quick-add-color" title="{{ index $.Trans (printf "color_%s" $c) }}"><input type="radio" value="{{ $c }}" aria-label="{{ index $.Trans (printf "color_%s" $c) }}"{{ if eq $c "default" }} checked{{ end }}><span class="swatch swatch-{{ $c }}" aria-hidden="true"></span></label>{{ end }}
+                  </div>
                 </td>
                 <td>
                   <div class="row-actions">
@@ -145,6 +135,6 @@
   <!-- Toast for system messages -->
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=14"></script>
+  <script src="/static/js/app.js?v=15"></script>
 </body>
 </html>

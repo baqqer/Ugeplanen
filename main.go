@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -46,6 +47,27 @@ func (d Day) ShortName(lang string) string {
 		r = r[:3]
 	}
 	return string(r)
+}
+
+// DayByKey returns the day for a lowercase key ("monday"…"sunday"), or nil.
+func (wp *WeekPlan) DayByKey(key string) *Day {
+	switch key {
+	case "monday":
+		return &wp.Monday
+	case "tuesday":
+		return &wp.Tuesday
+	case "wednesday":
+		return &wp.Wednesday
+	case "thursday":
+		return &wp.Thursday
+	case "friday":
+		return &wp.Friday
+	case "saturday":
+		return &wp.Saturday
+	case "sunday":
+		return &wp.Sunday
+	}
+	return nil
 }
 
 // WeekPlan holds the seven days of the week.
@@ -142,6 +164,13 @@ var translations = map[string]map[string]string{
 		"save":                       "Gem ugeplan",
 		"save_settings":              "Gem indstillinger",
 		"add_task":                   "Tilføj Opgave",
+		"add":                        "Tilføj",
+		"add_task_every":             "Tilføj opgave hver %s",
+		"add_task_this_day":          "Tilføj opgave til denne dag",
+		"every_day":                  "Hver %s",
+		"only_this_day":              "Kun denne dag",
+		"task_kind":                  "Hvor ofte",
+		"time_optional":              "Tid (valgfri)",
 		"delete":                     "Slet",
 		"time":                       "Tid",
 		"task":                       "Opgave",
@@ -211,6 +240,13 @@ var translations = map[string]map[string]string{
 		"save":                       "Save Week Plan",
 		"save_settings":              "Save settings",
 		"add_task":                   "Add Task",
+		"add":                        "Add",
+		"add_task_every":             "Add task every %s",
+		"add_task_this_day":          "Add task for this day",
+		"every_day":                  "Every %s",
+		"only_this_day":              "Only this day",
+		"task_kind":                  "How often",
+		"time_optional":              "Time (optional)",
 		"delete":                     "Delete",
 		"time":                       "Time",
 		"task":                       "Task",
@@ -605,6 +641,18 @@ type DayCard struct {
 	Root       *TemplateData
 }
 
+// EveryDay fills the day name into a translation that takes one, such as
+// "add_task_every" ("Tilføj opgave hver mandag" / "Add task every Monday").
+// Danish weekdays are lowercase inside a sentence.
+func (c DayCard) EveryDay(transKey string) string {
+	lang := c.Root.Language
+	name := c.Day.GetName(lang)
+	if lang != "en" {
+		name = strings.ToLower(name)
+	}
+	return fmt.Sprintf(c.Root.Trans[transKey], name)
+}
+
 // Cards returns the week's days to show on the dashboard. In the current week,
 // days before today are left out unless ShowPassedDays is on.
 func (w WeekRenderData) Cards(root TemplateData) []DayCard {
@@ -773,6 +821,48 @@ func getDayIndex(key string) int {
 		return 7
 	}
 	return 0
+}
+
+// addQuickTask adds a task from the dashboard's quick-add form. An ad-hoc task
+// goes on that day of this week or next week (weekTarget). A recurring task goes
+// on that weekday in the template, this week and next week. It returns false
+// for an unknown day. It takes stateMu itself; the caller saves the plan.
+func addQuickTask(dayKey, timeStr, title, weekTarget string, recurring bool) (Task, bool) {
+	stateMu.Lock()
+	defer stateMu.Unlock()
+
+	plans := []*WeekPlan{&currentState.WeekPlan}
+	if weekTarget == "next" {
+		plans = []*WeekPlan{&currentState.NextWeekPlan}
+	}
+	if recurring {
+		plans = []*WeekPlan{&currentState.TemplatePlan, &currentState.WeekPlan, &currentState.NextWeekPlan}
+	}
+
+	days := make([]*Day, 0, len(plans))
+	for _, plan := range plans {
+		day := plan.DayByKey(dayKey)
+		if day == nil {
+			return Task{}, false
+		}
+		days = append(days, day)
+	}
+
+	// Each copy gets its own unique timestamp ID
+	var newTask Task
+	for i, day := range days {
+		newTask = Task{
+			ID:    fmt.Sprintf("task_%s_%d_%d", dayKey, time.Now().UnixNano(), i),
+			Time:  timeStr,
+			Title: title,
+			Done:  false,
+			Color: "default",
+			AdHoc: !recurring,
+		}
+		day.Tasks = append(day.Tasks, newTask)
+		sortTasks(day.Tasks)
+	}
+	return newTask, true
 }
 
 func sortTasks(tasks []Task) {
@@ -1025,7 +1115,7 @@ func main() {
 		json.NewEncoder(w).Encode(map[string]string{"status": "success"})
 	})
 
-	// API: Quick-add task from dashboard
+	// API: Quick-add task from dashboard (ad-hoc or recurring, see addQuickTask)
 	http.HandleFunc("/api/add-task", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -1037,6 +1127,7 @@ func main() {
 			Time       string `json:"time"`
 			Title      string `json:"title"`
 			WeekTarget string `json:"week_target"` // "current" or "next"
+			Recurring  bool   `json:"recurring"`
 		}
 
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1044,58 +1135,20 @@ func main() {
 			return
 		}
 
+		req.Title = strings.TrimSpace(req.Title)
 		if req.Title == "" {
 			http.Error(w, "Title is required", http.StatusBadRequest)
 			return
 		}
 
 		// Clean time input
-		timeStr := req.Time
+		timeStr := strings.TrimSpace(req.Time)
 
-		stateMu.Lock()
-
-		// Create a brand new independent task with a unique timestamp ID
-		newTask := Task{
-			ID:    fmt.Sprintf("task_%d", time.Now().UnixNano()),
-			Time:  timeStr,
-			Title: req.Title,
-			Done:  false,
-			Color: "default",
-			AdHoc: true,
-		}
-
-		plan := &currentState.WeekPlan
-		if req.WeekTarget == "next" {
-			plan = &currentState.NextWeekPlan
-		}
-
-		var day *Day
-		switch req.Day {
-		case "monday":
-			day = &plan.Monday
-		case "tuesday":
-			day = &plan.Tuesday
-		case "wednesday":
-			day = &plan.Wednesday
-		case "thursday":
-			day = &plan.Thursday
-		case "friday":
-			day = &plan.Friday
-		case "saturday":
-			day = &plan.Saturday
-		case "sunday":
-			day = &plan.Sunday
-		}
-
-		if day == nil {
-			stateMu.Unlock()
+		newTask, ok := addQuickTask(req.Day, timeStr, req.Title, req.WeekTarget, req.Recurring)
+		if !ok {
 			http.Error(w, "Invalid day", http.StatusBadRequest)
 			return
 		}
-
-		day.Tasks = append(day.Tasks, newTask)
-		sortTasks(day.Tasks)
-		stateMu.Unlock()
 
 		if err := savePlanAtomic(); err != nil {
 			log.Printf("Error saving plan: %v", err)

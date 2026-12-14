@@ -141,8 +141,8 @@ async function checkPage(page, where, { kind, vpName, language, isDashboard, tou
       literalEscape: document.body.innerText.includes('<b>escape-test</b>'),
       smallTargets: (() => {
         // Visible interactive elements smaller than the minimum tap size.
-        // Checkboxes are measured by their label, which is what gets tapped.
-        const sel = 'a.btn, button, input:not([type=checkbox]), select, label.checkbox-container';
+        // Checkboxes and radios are measured by their label, which is what gets tapped.
+        const sel = 'a.btn, button, input:not([type=checkbox]):not([type=radio]), select, label.checkbox-container, label.quick-add-kind-option';
         const small = [];
         for (const el of document.querySelectorAll(sel)) {
           const r = el.getBoundingClientRect();
@@ -274,9 +274,43 @@ async function runInteractions(browser, planPath) {
     if (!t || !t.done) throw new Error('task not saved as done in plan.json');
   });
 
+  await step('cancel quick-add', async () => {
+    const card = page.locator('#day-next-tuesday');
+    const form = card.locator('.quick-add-task-form');
+    await card.locator('.btn-toggle-quick-add').click();
+    if (!(await form.isVisible())) throw new Error('quick-add form did not open');
+    await card.locator('.quick-add-title').fill('ui-check cancelled');
+    await card.locator('.btn-quick-cancel').click();
+    if (await form.isVisible()) throw new Error('quick-add form still open after Cancel');
+    await card.locator('.btn-toggle-quick-add').click();
+    if ((await card.locator('.quick-add-title').inputValue()) !== '') throw new Error('Cancel did not clear the title');
+    await page.keyboard.press('Escape');
+    if (await form.isVisible()) throw new Error('quick-add form still open after Escape');
+    if (readPlan(planPath).next_week_plan.tuesday.tasks.some((x) => x.title === 'ui-check cancelled')) {
+      throw new Error('cancelled task was saved');
+    }
+  });
+
+  await step('quick-add recurring task', async () => {
+    const card = page.locator('#day-next-tuesday');
+    await card.locator('.btn-toggle-quick-add').click();
+    await card.locator('.quick-add-kind-option:has(input[value=recurring])').click();
+    const placeholder = await card.locator('.quick-add-title').getAttribute('placeholder');
+    if (placeholder !== 'Tilføj opgave hver tirsdag') throw new Error(`unexpected recurring placeholder: ${placeholder}`);
+    await card.locator('.quick-add-title').fill('ui-check recurring');
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), card.locator('.btn-quick-add').click()]);
+    const plan = readPlan(planPath);
+    for (const week of ['template_plan', 'week_plan', 'next_week_plan']) {
+      const t = plan[week].tuesday.tasks.find((x) => x.title === 'ui-check recurring');
+      if (!t || t.adhoc) throw new Error(`recurring task not saved as a template task in ${week}`);
+    }
+  });
+
   await step('quick-add ad-hoc task', async () => {
     const card = page.locator('#day-next-tuesday');
     await card.locator('.btn-toggle-quick-add').click();
+    const placeholder = await card.locator('.quick-add-title').getAttribute('placeholder');
+    if (placeholder !== 'Tilføj opgave til denne dag') throw new Error(`unexpected ad-hoc placeholder: ${placeholder}`);
     await card.locator('.quick-add-time').fill('12:00');
     await card.locator('.quick-add-title').fill('ui-check ad-hoc');
     await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), card.locator('.btn-quick-add').click()]);

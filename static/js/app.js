@@ -46,6 +46,28 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // --- DASHBOARD INTERACTION ---
+  // Completion widgets (header circles) count this week's tasks; a toggle on this
+  // week moves the done count of the "all" widget and of the widget for the task's color.
+  const completionWidgets = document.querySelector('.completion-widgets');
+  const updateCompletionWidgets = (taskItem, delta) => {
+    if (!completionWidgets) return;
+    if (taskItem.dataset.adhoc === 'true' && completionWidgets.dataset.includeAdhoc !== 'true') return;
+    const color = taskItem.dataset.color || 'default';
+    completionWidgets.querySelectorAll('.completion-widget').forEach(widget => {
+      const key = widget.dataset.widget;
+      if (key !== 'all' && key !== color) return;
+      const total = parseInt(widget.dataset.total, 10) || 0;
+      const done = Math.min(total, Math.max(0, (parseInt(widget.dataset.done, 10) || 0) + delta));
+      const percent = total ? Math.floor(done * 100 / total) : 0;
+      widget.dataset.done = done;
+      widget.classList.toggle('is-complete', total > 0 && done === total);
+      const info = `${widget.dataset.label}: ${done} / ${total} (${percent}%)`;
+      widget.title = info;
+      widget.setAttribute('aria-label', info);
+      widget.querySelector('.completion-widget-value').textContent = percent + '%';
+    });
+  };
+
   const taskCheckboxes = document.querySelectorAll('.task-checkbox');
   taskCheckboxes.forEach(checkbox => {
     checkbox.addEventListener('change', async (e) => {
@@ -61,6 +83,7 @@ document.addEventListener('DOMContentLoaded', () => {
       } else {
         taskItem.classList.remove('is-done');
       }
+      if (weekTarget === 'current') updateCompletionWidgets(taskItem, done ? 1 : -1);
 
       try {
         const response = await fetch('/api/toggle-task', {
@@ -79,6 +102,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showToast('Error: ' + err.message);
         // Revert visual toggle if API call fails
         checkbox.checked = !done;
+        if (weekTarget === 'current') updateCompletionWidgets(taskItem, done ? -1 : 1);
         if (!done) {
           taskItem.classList.add('is-done');
         } else {
@@ -768,8 +792,9 @@ document.addEventListener('DOMContentLoaded', () => {
         'settings-language', 'settings-desktop-layout', 'settings-mobile-layout',
         'settings-show-passed-days', 'settings-highlight-today', 'settings-show-dates', 
         'settings-show-week-number', 'settings-touch-friendly-mode', 'settings-row-tap-toggle',
-        'settings-auto-reset-week', 'settings-days-shown'
+        'settings-auto-reset-week', 'settings-days-shown', 'settings-widgets-include-adhoc'
       ];
+      document.querySelectorAll('.settings-widget').forEach(el => el.addEventListener('change', markDirty));
       
       settingsFields.forEach(id => {
         const el = document.getElementById(id);
@@ -801,7 +826,9 @@ document.addEventListener('DOMContentLoaded', () => {
           touch_friendly_mode: touchFriendlyMode,
           row_tap_toggle: rowTapToggle,
           auto_reset_week: autoResetWeek,
-          days_shown: daysShown
+          days_shown: daysShown,
+          completion_widgets: Array.from(document.querySelectorAll('.settings-widget:checked')).map(el => el.value),
+          widgets_include_adhoc: document.getElementById('settings-widgets-include-adhoc').checked
         };
 
         try {

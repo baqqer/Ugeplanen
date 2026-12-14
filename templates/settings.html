@@ -97,6 +97,26 @@
       </section>
 
       <section class="settings-section">
+        <h2>{{ index .Trans "widgets_header" }}</h2>
+        <p class="settings-hint">{{ index .Trans "widgets_hint" }}</p>
+        <div class="settings-checks settings-widgets" id="settings-completion-widgets">
+          {{ range $k := .WidgetKeys }}
+          <label class="checkbox-container">
+            <input type="checkbox" class="settings-widget" value="{{ $k }}" {{ range $.State.Settings.CompletionWidgets }}{{ if eq . $k }}checked{{ end }}{{ end }}>
+            <span class="checkmark"></span>
+            <span class="swatch swatch-{{ $k }}" aria-hidden="true"></span>
+            {{ if eq $k "all" }}{{ index $.Trans "widget_all" }}{{ else }}{{ index $.Trans (printf "color_%s" $k) }}{{ end }}
+          </label>
+          {{ end }}
+          <label class="checkbox-container settings-widgets-adhoc">
+            <input type="checkbox" id="settings-widgets-include-adhoc" {{ if .State.Settings.WidgetsIncludeAdHoc }}checked{{ end }}>
+            <span class="checkmark"></span>
+            {{ index .Trans "widgets_include_adhoc" }}
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-section">
         <h2>{{ index .Trans "this_week" }}</h2>
         <form class="settings-field" method="post" action="/reset-week" data-confirm="{{ index .Trans "confirm_reset_week" }}">
           <button type="submit" class="btn btn-secondary btn-reset-week">{{ index .Trans "reset_week_button" }}</button>

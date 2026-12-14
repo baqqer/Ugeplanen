@@ -64,6 +64,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const info = `${widget.dataset.label}: ${done} / ${total} (${percent}%)`;
       widget.title = info;
       widget.setAttribute('aria-label', info);
+      widget.querySelector('.completion-widget-value').textContent = percent + '%';
     });
   };
 

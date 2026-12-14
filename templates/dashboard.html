@@ -16,7 +16,7 @@
           {{ range . }}
           {{ $label := index $.Trans (printf "color_%s" .Key) }}{{ if eq .Key "all" }}{{ $label = index $.Trans "widget_all" }}{{ end }}
           {{ $info := printf "%s: %d / %d (%d%%)" $label .Done .Total .Percent }}
-          <span class="completion-widget widget-{{ .Key }}{{ if and .Total (eq .Done .Total) }} is-complete{{ end }}" role="listitem" data-widget="{{ .Key }}" data-label="{{ $label }}" data-done="{{ .Done }}" data-total="{{ .Total }}" title="{{ $info }}" aria-label="{{ $info }}"></span>
+          <span class="completion-widget widget-{{ .Key }}{{ if and .Total (eq .Done .Total) }} is-complete{{ end }}" role="listitem" data-widget="{{ .Key }}" data-label="{{ $label }}" data-done="{{ .Done }}" data-total="{{ .Total }}" title="{{ $info }}" aria-label="{{ $info }}"><span class="completion-widget-value" aria-hidden="true">{{ .Percent }}%</span></span>
           {{ end }}
         </div>
         {{ end }}

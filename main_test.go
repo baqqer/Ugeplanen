@@ -806,7 +806,7 @@ func TestDashboardCompletionWidgets(t *testing.T) {
 	out := buf.String()
 	for _, s := range []string{
 		`data-widget="all" data-label="All tasks" data-done="1" data-total="2" title="All tasks: 1 / 2 (50%)"`,
-		`completion-widget widget-red is-complete"`, `title="Red: 1 / 1 (100%)"`,
+		`completion-widget widget-red is-complete"`, `title="Red: 1 / 1 (100%)"`, `aria-hidden="true">50%</span>`, `aria-hidden="true">100%</span>`,
 		`data-done="0" data-total="0" title="Green: 0 / 0 (0%)"`, `data-include-adhoc="true"`,
 	} {
 		if !strings.Contains(out, s) {

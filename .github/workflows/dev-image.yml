@@ -1,7 +1,7 @@
 name: Dev image
 
 # Publishes an unstable container image from main after CI passes.
-# Tags: latest-unstable (moves with main) and sha-<short sha> (fixed).
+# Tags: dev (moves with main) and sha-<short sha> (fixed).
 # The :latest tag is never touched here; only release.yml sets it.
 
 on:
@@ -50,7 +50,7 @@ jobs:
           flavor: |
             latest=false
           tags: |
-            type=raw,value=latest-unstable
+            type=raw,value=dev
             type=raw,value=sha-${{ steps.vars.outputs.short_sha }}
       - uses: docker/build-push-action@v7
         with:

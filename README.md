@@ -93,10 +93,10 @@ ghcr.io/baqqer/ugeplanen
 | `latest` | The newest stable release |
 | `0.0.1` | An exact release (`vX.Y.Z` tag without the `v`) |
 | `0.0` | The newest patch release of a minor version |
-| `latest-unstable` | The newest build of `main` (development, may be broken) |
+| `dev` | The newest build of `main` (development, may be broken) |
 | `sha-abc1234` | A specific `main` commit (first 7 characters of the commit hash) |
 
-Release tags are only published when a version tag (`vX.Y.Z`) is pushed. The `latest-unstable` and `sha-*` tags are built automatically every time `main` passes CI, so they let you try changes before the next release. Stick with `latest` for everyday use.
+Release tags are only published when a version tag (`vX.Y.Z`) is pushed. The `dev` and `sha-*` tags are built automatically every time `main` passes CI, so they let you try changes before the next release. Stick with `latest` for everyday use.
 
 The image is public, so no login is needed. The server listens on port `9000` inside the container and keeps all its data in `/app/plan.json`.
 

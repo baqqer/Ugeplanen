@@ -117,6 +117,31 @@
       </section>
 
       <section class="settings-section">
+        <h2>{{ index .Trans "motivation_header" }}</h2>
+        <div class="settings-checks">
+          <label class="checkbox-container">
+            <input type="checkbox" id="settings-motivation-enabled" {{ if .State.Settings.MotivationEnabled }}checked{{ end }}>
+            <span class="checkmark"></span>
+            {{ index .Trans "motivation_enabled" }}
+          </label>
+        </div>
+        <p class="settings-hint">{{ index .Trans "motivation_hint" }}</p>
+        <div class="settings-field">
+          <label for="settings-motivation-mode">{{ index .Trans "motivation_mode_label" }}</label>
+          <select id="settings-motivation-mode" class="input-color">
+            <option value="mix" {{ if ne .State.Settings.MotivationMode "own" }}selected{{ end }}>{{ index .Trans "motivation_mode_mix" }}</option>
+            <option value="own" {{ if eq .State.Settings.MotivationMode "own" }}selected{{ end }}>{{ index .Trans "motivation_mode_own" }}</option>
+          </select>
+        </div>
+        <div class="settings-field">
+          <label for="settings-motivation-messages">{{ index .Trans "motivation_own_label" }}</label>
+          <textarea id="settings-motivation-messages" class="settings-motivation-messages" rows="5" maxlength="20000" placeholder="{{ index .Trans "motivation_own_placeholder" }}">{{ range .State.Settings.MotivationMessages }}{{ . }}
+{{ end }}</textarea>
+          <p class="settings-hint">{{ index .Trans "motivation_own_hint" }}</p>
+        </div>
+      </section>
+
+      <section class="settings-section">
         <h2>{{ index .Trans "this_week" }}</h2>
         <form class="settings-field" method="post" action="/reset-week" data-confirm="{{ index .Trans "confirm_reset_week" }}">
           <button type="submit" class="btn btn-secondary btn-reset-week">{{ index .Trans "reset_week_button" }}</button>

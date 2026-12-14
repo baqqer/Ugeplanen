@@ -46,6 +46,36 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // --- DASHBOARD INTERACTION ---
+  // Motivational message in the header: a new one every 5 minutes. When it gets
+  // too little room next to the title (it would be cut off, or is narrower than
+  // 9rem), the header goes compact and the title text gives way to it.
+  const motivation = document.querySelector('header .motivation');
+  if (motivation) {
+    const header = motivation.closest('header');
+    const text = motivation.querySelector('.motivation-text');
+    let messages = [];
+    try { messages = JSON.parse(motivation.dataset.messages || '[]'); } catch (e) { messages = []; }
+    const fit = () => {
+      header.classList.remove('is-compact');
+      const tooSmall = motivation.clientWidth < 144 || motivation.scrollHeight > motivation.clientHeight + 1;
+      header.classList.toggle('is-compact', tooSmall);
+    };
+    fit();
+    window.addEventListener('resize', fit);
+    if (messages.length > 1) {
+      setInterval(() => {
+        let next = text.textContent;
+        while (next === text.textContent) next = messages[Math.floor(Math.random() * messages.length)];
+        motivation.classList.add('is-changing');
+        setTimeout(() => {
+          text.textContent = next;
+          fit();
+          motivation.classList.remove('is-changing');
+        }, 400);
+      }, 5 * 60 * 1000);
+    }
+  }
+
   // Completion widgets (header circles) count today's tasks; a toggle on today
   // (this week) moves the done count of the "all" widget and of the widget for the task's color.
   const completionWidgets = document.querySelector('.completion-widgets');
@@ -793,7 +823,8 @@ document.addEventListener('DOMContentLoaded', () => {
         'settings-language', 'settings-desktop-layout', 'settings-mobile-layout',
         'settings-show-passed-days', 'settings-highlight-today', 'settings-show-dates', 
         'settings-show-week-number', 'settings-touch-friendly-mode', 'settings-row-tap-toggle',
-        'settings-auto-reset-week', 'settings-days-shown', 'settings-widgets-include-adhoc'
+        'settings-auto-reset-week', 'settings-days-shown', 'settings-widgets-include-adhoc',
+        'settings-motivation-enabled', 'settings-motivation-mode', 'settings-motivation-messages'
       ];
       document.querySelectorAll('.settings-widget').forEach(el => el.addEventListener('change', markDirty));
       
@@ -829,7 +860,10 @@ document.addEventListener('DOMContentLoaded', () => {
           auto_reset_week: autoResetWeek,
           days_shown: daysShown,
           completion_widgets: Array.from(document.querySelectorAll('.settings-widget:checked')).map(el => el.value),
-          widgets_include_adhoc: document.getElementById('settings-widgets-include-adhoc').checked
+          widgets_include_adhoc: document.getElementById('settings-widgets-include-adhoc').checked,
+          motivation_enabled: document.getElementById('settings-motivation-enabled').checked,
+          motivation_mode: document.getElementById('settings-motivation-mode').value,
+          motivation_messages: document.getElementById('settings-motivation-messages').value.split('\n').map(m => m.trim()).filter(Boolean)
         };
 
         try {

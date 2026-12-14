@@ -711,6 +711,9 @@ func TestSettingsMigration(t *testing.T) {
 	if !currentState.Settings.WidgetsIncludeAdHoc {
 		t.Error("Expected a missing widgets_include_adhoc to default to true")
 	}
+	if currentState.Settings.MotivationEnabled || currentState.Settings.MotivationMode != "mix" || currentState.Settings.MotivationMessages == nil {
+		t.Errorf("Expected motivational messages off, mode mix and an empty list, got %v %q %#v", currentState.Settings.MotivationEnabled, currentState.Settings.MotivationMode, currentState.Settings.MotivationMessages)
+	}
 }
 
 func TestWidgetSettingsLoad(t *testing.T) {
@@ -1425,5 +1428,99 @@ func TestFooterOnEveryPage(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestBuiltinMotivation(t *testing.T) {
+	da, en := builtinMotivation["da"], builtinMotivation["en"]
+	if len(da) < 45 || len(da) != len(en) {
+		t.Fatalf("expected about 50 messages in each language, got da=%d en=%d", len(da), len(en))
+	}
+	for _, msgs := range [][]string{da, en} {
+		for _, m := range msgs {
+			if m == "" || len([]rune(m)) > 45 {
+				t.Errorf("built-in message should be short and non-empty: %q", m)
+			}
+		}
+	}
+}
+
+func TestNormalizeMotivation(t *testing.T) {
+	if normalizeMotivationMode("own") != "own" || normalizeMotivationMode("") != "mix" || normalizeMotivationMode("x") != "mix" {
+		t.Error("unexpected motivation mode normalization")
+	}
+	got := normalizeMotivationMessages([]string{"  Go  on ", "", "Go on", "   ", strings.Repeat("a", 200)})
+	if len(got) != 2 || got[0] != "Go on" || len([]rune(got[1])) != maxMotivationLen {
+		t.Errorf("unexpected messages: %q", got)
+	}
+	if normalizeMotivationMessages(nil) == nil {
+		t.Error("expected an empty list, not nil")
+	}
+	many := make([]string, 300)
+	for i := range many {
+		many[i] = fmt.Sprint("m", i)
+	}
+	if n := len(normalizeMotivationMessages(many)); n != maxMotivationMessages {
+		t.Errorf("expected at most %d messages, got %d", maxMotivationMessages, n)
+	}
+}
+
+func TestMotivationMessages(t *testing.T) {
+	s := Settings{MotivationMessages: []string{"Mine"}, MotivationMode: "mix"}
+	if motivationMessages(s, "da") != nil {
+		t.Error("expected no messages when turned off")
+	}
+	s.MotivationEnabled = true
+	mix := motivationMessages(s, "en")
+	if len(mix) != 1+len(builtinMotivation["en"]) || mix[0] != "Mine" || mix[1] != builtinMotivation["en"][0] {
+		t.Errorf("mix should be own plus built-in English messages, got %d", len(mix))
+	}
+	s.MotivationMode = "own"
+	if got := motivationMessages(s, "da"); len(got) != 1 || got[0] != "Mine" {
+		t.Errorf("own should be only the user's messages, got %q", got)
+	}
+	s.MotivationMessages = nil
+	if got := motivationMessages(s, "da"); len(got) != 0 {
+		t.Errorf("own with no messages should show nothing, got %q", got)
+	}
+}
+
+func TestDashboardMotivation(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": getDayIndex,
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
+	}
+	tmpl, err := parsePage("dashboard.html", funcMap)
+	if err != nil {
+		t.Fatalf("Failed to parse dashboard.html: %v", err)
+	}
+	week := namedWeek("this")
+	td := TemplateData{
+		Language: "da", Trans: translations["da"], CurrentDay: "monday",
+		State: AppState{Settings: Settings{Language: "da"}, WeekPlan: week, NextWeekPlan: namedWeek("next")},
+		Weeks: []WeekRenderData{{TargetKey: "current", Title: "Denne uge", Plan: week, IsCurrent: true, WeekNum: 40}},
+	}
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, td); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), `class="motivation"`) {
+		t.Error("expected no message when turned off")
+	}
+
+	td.State.Settings.MotivationEnabled = true
+	td.State.Settings.MotivationMode = "own"
+	td.State.Settings.MotivationMessages = []string{`<b>Bliv ved</b>`}
+	buf.Reset()
+	if err := tmpl.Execute(&buf, td); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	if !strings.Contains(out, `<span class="motivation-text">&lt;b&gt;Bliv ved&lt;/b&gt;</span>`) {
+		t.Error("expected the user's message, escaped, in the header")
+	}
+	if !strings.Contains(out, `data-messages="[&#34;\u003cb\u003eBliv ved\u003c/b\u003e&#34;]"`) {
+		t.Errorf("expected the messages as JSON for app.js, got %s", out[strings.Index(out, "data-messages"):][:80])
 	}
 }

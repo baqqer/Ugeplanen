@@ -1806,3 +1806,54 @@ body.is-mobile .completion-widget {
 .settings-widgets .settings-widgets-adhoc {
   margin-top: 0.5rem;
 }
+
+/* --- MOTIVATIONAL MESSAGE (dashboard header, left of the completion circles) ---
+   It takes only the room the title, circles and buttons leave. When that is
+   too little, app.js adds .is-compact to the header and the title text gives
+   way to the message (the calendar icon stays). */
+.motivation {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  font-style: italic;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  transition: opacity 0.4s ease;
+}
+
+.motivation.is-changing {
+  opacity: 0;
+}
+
+header:has(.motivation) h1 {
+  flex: 0 1 auto;
+}
+
+header.is-compact .header-title-text {
+  display: none;
+}
+
+body.is-mobile .motivation {
+  min-width: 6rem;
+  font-size: 0.875rem;
+}
+
+.settings-motivation-messages {
+  width: 100%;
+  max-width: 480px;
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  resize: vertical;
+}

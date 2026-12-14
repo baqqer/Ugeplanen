@@ -10,6 +10,9 @@
   <div class="container">
     <header>
       <h1><span class="header-title-text">{{ index .Trans "title" }}</span></h1>
+      {{ $m := .Motivation }}{{ if $m.Show }}
+      <p class="motivation" data-messages="{{ $m.JSON }}" aria-label="{{ index .Trans "motivation_label" }}"><span class="motivation-text">{{ $m.Show }}</span></p>
+      {{ end }}
       <div class="controls">
         {{ with .CompletionWidgets }}
         <div class="completion-widgets" role="list" aria-label="{{ index $.Trans "widgets_label" }}" data-include-adhoc="{{ $.State.Settings.WidgetsIncludeAdHoc }}" data-today="{{ $.CurrentDay }}">

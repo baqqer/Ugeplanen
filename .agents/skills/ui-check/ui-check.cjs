@@ -62,6 +62,7 @@ const DEFAULT_SETTINGS = {
   show_passed_days: true, highlight_today: true, show_dates: true, show_week_number: true,
   touch_friendly_mode: false, row_tap_toggle: false, auto_reset_week: false, days_shown: 0,
   completion_widgets: [], widgets_include_adhoc: true,
+  motivation_enabled: false, motivation_mode: 'mix', motivation_messages: [],
 };
 const ALL_WIDGETS = ['all', 'default', 'red', 'green', 'blue', 'yellow', 'purple'];
 
@@ -220,8 +221,9 @@ async function runMatrix(browser) {
   for (const language of languages) {
     for (const mode of modes) {
       // days3: the dashboard shows 3 days starting today instead of two weeks.
-      // touch and days3 also turn on every completion widget at the top of the dashboard.
-      await saveSettings({ language, touch_friendly_mode: mode === 'touch', row_tap_toggle: mode === 'touch', days_shown: mode === 'days3' ? 3 : 0, completion_widgets: mode === 'default' ? [] : ALL_WIDGETS });
+      // touch and days3 also turn on every completion widget and the motivational
+      // messages at the top of the dashboard.
+      await saveSettings({ language, touch_friendly_mode: mode === 'touch', row_tap_toggle: mode === 'touch', days_shown: mode === 'days3' ? 3 : 0, completion_widgets: mode === 'default' ? [] : ALL_WIDGETS, motivation_enabled: mode !== 'default' });
       for (const vp of viewports) {
         for (const scheme of schemes) {
           const context = await browser.newContext({ ...vp.context, colorScheme: scheme });
@@ -444,6 +446,9 @@ async function runInteractions(browser, planPath) {
     await page.locator('label.checkbox-container:has(.settings-widget[value=red])').click();
     await page.locator('label.checkbox-container:has(.settings-widget[value=all])').click();
     await page.locator('label.checkbox-container:has(#settings-widgets-include-adhoc)').click();
+    await page.locator('label.checkbox-container:has(#settings-motivation-enabled)').click();
+    await page.locator('#settings-motivation-mode').selectOption('own');
+    await page.locator('#settings-motivation-messages').fill('  Bliv ved!  \n\nDu kan godt\n');
     await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/api/save')),
       page.locator('#btn-save-settings').click(),
@@ -454,6 +459,11 @@ async function runInteractions(browser, planPath) {
     if (s.language !== 'da' || s.show_week_number !== true) throw new Error('other settings changed unexpectedly');
     if ((s.completion_widgets || []).join(',') !== 'all,red') throw new Error(`widgets saved as ${JSON.stringify(s.completion_widgets)}, want all,red`);
     if (s.widgets_include_adhoc !== false) throw new Error('widgets_include_adhoc not saved as false');
+    if (s.motivation_enabled !== true || s.motivation_mode !== 'own') throw new Error('motivation settings not saved');
+    if ((s.motivation_messages || []).join('|') !== 'Bliv ved!|Du kan godt') throw new Error(`own messages saved as ${JSON.stringify(s.motivation_messages)}`);
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    const shown = await page.locator('header .motivation-text').textContent();
+    if (!['Bliv ved!', 'Du kan godt'].includes(shown)) throw new Error(`header shows ${shown}, want one of the own messages`);
     await saveSettings({ language: 'da' });
   });
 

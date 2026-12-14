@@ -992,7 +992,14 @@ func (td TemplateData) CompletionWidgets() []CompletionWidget {
 	if day := week.DayByKey(td.CurrentDay); day != nil {
 		tasks = day.Tasks
 	}
-	return dayCompletion(tasks, td.State.Settings.CompletionWidgets, td.State.Settings.WidgetsIncludeAdHoc)
+	// A color's circle only shows when that color has tasks today; "all" always shows.
+	shown := []CompletionWidget{}
+	for _, w := range dayCompletion(tasks, td.State.Settings.CompletionWidgets, td.State.Settings.WidgetsIncludeAdHoc) {
+		if w.Key == "all" || w.Total > 0 {
+			shown = append(shown, w)
+		}
+	}
+	return shown
 }
 
 func getTemplateData() TemplateData {

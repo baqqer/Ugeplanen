@@ -777,6 +777,17 @@ func TestCompletionWidgetsCountToday(t *testing.T) {
 	if got[0] != (CompletionWidget{"all", 1, 2}) || got[1] != (CompletionWidget{"red", 0, 1}) {
 		t.Errorf("expected only Wednesday's tasks to count, got %+v", got)
 	}
+
+	// A color with no tasks today gets no circle; "all" always shows.
+	td.State.Settings.CompletionWidgets = []string{"all", "red", "green"}
+	got = td.CompletionWidgets()
+	if len(got) != 2 || got[0].Key != "all" || got[1].Key != "red" {
+		t.Errorf("expected all and red only (green has no tasks today), got %+v", got)
+	}
+	td.State.WeekPlan.Wednesday.Tasks = nil
+	if got = td.CompletionWidgets(); len(got) != 1 || got[0] != (CompletionWidget{"all", 0, 0}) {
+		t.Errorf("expected only an empty all circle on a day without tasks, got %+v", got)
+	}
 }
 
 func TestDashboardCompletionWidgets(t *testing.T) {
@@ -819,7 +830,7 @@ func TestDashboardCompletionWidgets(t *testing.T) {
 	for _, s := range []string{
 		`data-widget="all" data-label="All tasks" data-done="1" data-total="2" title="All tasks: 1 / 2 (50%)"`,
 		`completion-widget widget-red is-complete"`, `title="Red: 1 / 1 (100%)"`, `aria-hidden="true">50%</span>`, `aria-hidden="true">100%</span>`,
-		`data-done="0" data-total="0" title="Green: 0 / 0 (0%)"`, `data-include-adhoc="true"`,
+		`data-include-adhoc="true"`,
 	} {
 		if !strings.Contains(out, s) {
 			t.Errorf("expected dashboard to contain %s", s)
@@ -827,6 +838,9 @@ func TestDashboardCompletionWidgets(t *testing.T) {
 	}
 	if strings.Contains(out, `data-widget="blue"`) {
 		t.Error("expected no widget for a color that is turned off")
+	}
+	if strings.Contains(out, `data-widget="green"`) {
+		t.Error("expected no widget for a color without tasks today")
 	}
 }
 

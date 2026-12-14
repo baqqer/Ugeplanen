@@ -46,22 +46,32 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // --- DASHBOARD INTERACTION ---
-  // Motivational message in the header: a new one every 5 minutes. When it gets
-  // too little room next to the title (it would be cut off, or is narrower than
-  // 9rem), the header goes compact and the title text gives way to it.
+  // Dashboard header: the motivational message and completion circles sit
+  // between the title and the buttons when everything fits at full size. When
+  // it doesn't (the title or message would be cut off, the message would be
+  // narrower than 9rem, or the row overflows), the header gets .is-wrapped and
+  // they move to a row of their own below.
+  const headerStatus = document.querySelector('header .header-status');
+  const fitHeader = () => {
+    if (!headerStatus) return;
+    const header = headerStatus.closest('header');
+    header.classList.remove('is-wrapped');
+    const title = header.querySelector('.header-title-text');
+    const msg = headerStatus.querySelector('.motivation');
+    const tooTight = header.scrollWidth > header.clientWidth + 1 ||
+      (title && title.scrollWidth > title.clientWidth + 1) ||
+      (msg && (msg.clientWidth < 144 || msg.scrollHeight > msg.clientHeight + 1));
+    header.classList.toggle('is-wrapped', !!tooTight);
+  };
+  fitHeader();
+  window.addEventListener('resize', fitHeader);
+
+  // Motivational message: a new one every 5 minutes.
   const motivation = document.querySelector('header .motivation');
   if (motivation) {
-    const header = motivation.closest('header');
     const text = motivation.querySelector('.motivation-text');
     let messages = [];
     try { messages = JSON.parse(motivation.dataset.messages || '[]'); } catch (e) { messages = []; }
-    const fit = () => {
-      header.classList.remove('is-compact');
-      const tooSmall = motivation.clientWidth < 144 || motivation.scrollHeight > motivation.clientHeight + 1;
-      header.classList.toggle('is-compact', tooSmall);
-    };
-    fit();
-    window.addEventListener('resize', fit);
     if (messages.length > 1) {
       setInterval(() => {
         let next = text.textContent;
@@ -69,7 +79,7 @@ document.addEventListener('DOMContentLoaded', () => {
         motivation.classList.add('is-changing');
         setTimeout(() => {
           text.textContent = next;
-          fit();
+          fitHeader();
           motivation.classList.remove('is-changing');
         }, 400);
       }, 5 * 60 * 1000);

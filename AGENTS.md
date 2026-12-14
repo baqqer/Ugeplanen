@@ -74,7 +74,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 | `/templates` | GET | Template editor page |
 | `/static/…` | GET | Static assets |
 | `/api/toggle-task` | POST JSON | `{day, task_id, done, week_target}` |
-| `/api/add-task` | POST JSON | `{day, time, title, week_target, recurring}` → ad-hoc task on that day, or with `recurring: true` a template task on that weekday in the template and both weeks. `time` must be empty or a real time; it is saved as `HH:MM` (`normalizeTime`) |
+| `/api/add-task` | POST JSON | `{day, time, title, color, week_target, recurring}` → ad-hoc task on that day, or with `recurring: true` a template task on that weekday in the template and both weeks. `time` must be empty or a real time; it is saved as `HH:MM` (`normalizeTime`). An unknown `color` is saved as `default` |
 | `/api/delete-task` | POST JSON | delete a task |
 | `/api/save` | POST JSON | replace the whole `Settings` object |
 | `/api/get-template` | GET | template `WeekPlan` as JSON |

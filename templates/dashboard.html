@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=11">
+  <link rel="stylesheet" href="/static/css/style.css?v=12">
 </head>
 <body class="{{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }} {{ if .State.Settings.RowTapToggle }}row-tap-toggle{{ end }} dashboard">
   <div class="container">
@@ -42,7 +42,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=11"></script>
+  <script src="/static/js/app.js?v=12"></script>
 </body>
 </html>
 {{ define "daycard" }}
@@ -113,6 +113,14 @@
               </label>
             </div>
             <textarea class="quick-add-title" rows="2" placeholder="{{ index $r.Trans "add_task_this_day" }}" aria-label="{{ index $r.Trans "task" }}" required></textarea>
+            <div class="quick-add-colors" role="radiogroup" aria-label="{{ index $r.Trans "color" }}">
+              {{ range $c := $r.TaskColors }}
+              <label class="quick-add-color" title="{{ index $r.Trans (printf "color_%s" $c) }}">
+                <input type="radio" name="quick-add-color-{{ $wt }}-{{ $key }}" value="{{ $c }}" aria-label="{{ index $r.Trans (printf "color_%s" $c) }}"{{ if eq $c "default" }} checked{{ end }}>
+                <span class="swatch swatch-{{ $c }}" aria-hidden="true"></span>
+              </label>
+              {{ end }}
+            </div>
             <div class="quick-add-time-field" data-invalid-msg="{{ index $r.Trans "invalid_time" }}">
               <textarea class="quick-add-time" rows="1" placeholder="{{ index $r.Trans "time_optional" }}" inputmode="numeric" aria-label="{{ index $r.Trans "time_optional" }}"></textarea>
               <span class="quick-add-time-hint" aria-hidden="true">{{ index $r.Trans "time_optional" }}</span>

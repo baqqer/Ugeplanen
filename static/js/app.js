@@ -214,6 +214,8 @@ document.addEventListener('DOMContentLoaded', () => {
     form.querySelectorAll('.quick-add-title').forEach(input => { input.value = ''; });
     const timeField = form.querySelector('.quick-add-time-field');
     if (timeField && timeField.clearTime) timeField.clearTime();
+    const defaultColor = form.querySelector('.quick-add-colors input[value="default"]');
+    if (defaultColor) defaultColor.checked = true;
     const adhoc = form.querySelector('.quick-add-kind input[value="adhoc"]');
     if (adhoc) {
       adhoc.checked = true;
@@ -347,6 +349,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const title = titleInput.value.trim();
       const kind = card.querySelector('.quick-add-kind input:checked');
       const recurring = !!kind && kind.value === 'recurring';
+      const colorInput = card.querySelector('.quick-add-colors input:checked');
+      const color = colorInput ? colorInput.value : 'default';
 
       if (!title) {
         titleInput.focus();
@@ -366,7 +370,7 @@ document.addEventListener('DOMContentLoaded', () => {
           headers: {
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({ day, time, title, week_target: weekTarget, recurring })
+          body: JSON.stringify({ day, time, title, week_target: weekTarget, recurring, color })
         });
 
         if (!response.ok) {

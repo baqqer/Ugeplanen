@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "settings" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=15">
+  <link rel="stylesheet" href="/static/css/style.css?v=16">
 </head>
 <body class="edit-page settings-page {{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }}">
   <div class="container">
@@ -95,6 +95,14 @@
           </label>
         </div>
       </section>
+
+      <section class="settings-section">
+        <h2>{{ index .Trans "this_week" }}</h2>
+        <form class="settings-field" method="post" action="/reset-week" data-confirm="{{ index .Trans "confirm_reset_week" }}">
+          <button type="submit" class="btn btn-secondary btn-reset-week">{{ index .Trans "reset_week_button" }}</button>
+          <p class="settings-hint">{{ index .Trans "reset_week_hint" }}</p>
+        </form>
+      </section>
     </main>
 
     <div class="action-bar">
@@ -107,6 +115,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=15"></script>
+  <script src="/static/js/app.js?v=16"></script>
 </body>
 </html>

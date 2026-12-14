@@ -370,11 +370,13 @@ async function runInteractions(browser, planPath) {
     }
   });
 
-  await step('delete ad-hoc task', async () => {
-    const item = page.locator('#day-next-tuesday .adhoc-task-item', { hasText: 'ui-check ad-hoc' });
-    await item.locator('.btn-delete-adhoc').click();
-    await page.waitForResponse((r) => r.url().endsWith('/api/delete-task'));
-    await sleep(400);
+  await step('delete ad-hoc task (edit mode)', async () => {
+    const card = page.locator('#day-next-tuesday');
+    const item = card.locator('.adhoc-task-item', { hasText: 'ui-check ad-hoc' });
+    if (await item.locator('button').count()) throw new Error('ad-hoc task still has its own delete button');
+    await card.locator('.btn-toggle-edit').click();
+    await item.click();
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), card.locator('.task-edit-form .btn-task-delete').click()]);
     if (readPlan(planPath).next_week_plan.tuesday.tasks.some((x) => x.title === 'ui-check ad-hoc')) {
       throw new Error('ad-hoc task still in plan.json after delete');
     }
@@ -423,6 +425,35 @@ async function runInteractions(browser, planPath) {
       const a = before[d].tasks.map((t) => `${t.time}|${t.title}|${t.color}`).sort().join(',');
       const b = after[d].tasks.map((t) => `${t.time}|${t.title}|${t.color}`).sort().join(',');
       if (a !== b) throw new Error(`template for ${d} changed on save: [${a}] -> [${b}]`);
+    }
+  });
+
+  await step('saving the template keeps done marks', async () => {
+    await page.goto(BASE + '/', { waitUntil: 'networkidle' });
+    const row = page.locator('#day-next-wednesday .task-item:not(.adhoc-task-item)').first();
+    const id = await row.locator('.task-checkbox').getAttribute('data-task-id');
+    if (!readPlan(planPath).next_week_plan.wednesday.tasks.find((x) => x.id === id).done) {
+      await row.locator('.checkbox-container').click();
+      await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+      await sleep(200);
+    }
+    await page.goto(BASE + '/templates', { waitUntil: 'networkidle' });
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith('/api/save-template')),
+      page.locator('#btn-save-template-form').click(),
+    ]);
+    await sleep(300);
+    const t = readPlan(planPath).next_week_plan.wednesday.tasks.find((x) => x.id === id);
+    if (!t || !t.done) throw new Error('saving the template un-ticked a done task');
+  });
+
+  await step('reset this week from settings', async () => {
+    await page.goto(BASE + '/settings', { waitUntil: 'networkidle' });
+    await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle' }), page.locator('.btn-reset-week').click()]);
+    if (new URL(page.url()).pathname !== '/') throw new Error(`reset did not return to the dashboard: ${page.url()}`);
+    const plan = readPlan(planPath);
+    for (const d of DAYS) {
+      if (plan.week_plan[d].tasks.some((x) => !x.adhoc && x.done)) throw new Error(`template task on ${d} still done after reset`);
     }
   });
 

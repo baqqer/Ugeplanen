@@ -46,8 +46,8 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   // --- DASHBOARD INTERACTION ---
-  // Completion widgets count this week's tasks; a toggle on this week moves the
-  // done count of the "all" widget and of the widget for the task's color.
+  // Completion widgets (header circles) count this week's tasks; a toggle on this
+  // week moves the done count of the "all" widget and of the widget for the task's color.
   const completionWidgets = document.querySelector('.completion-widgets');
   const updateCompletionWidgets = (taskItem, delta) => {
     if (!completionWidgets) return;
@@ -61,11 +61,9 @@ document.addEventListener('DOMContentLoaded', () => {
       const percent = total ? Math.floor(done * 100 / total) : 0;
       widget.dataset.done = done;
       widget.classList.toggle('is-complete', total > 0 && done === total);
-      widget.querySelector('.completion-widget-value').textContent = total ? percent + '%' : '–';
-      const bar = widget.querySelector('.completion-widget-bar');
-      bar.setAttribute('aria-valuenow', percent);
-      bar.firstElementChild.style.width = percent + '%';
-      widget.querySelector('.completion-widget-count').textContent = done + ' / ' + total;
+      const info = `${widget.dataset.label}: ${done} / ${total} (${percent}%)`;
+      widget.title = info;
+      widget.setAttribute('aria-label', info);
     });
   };
 

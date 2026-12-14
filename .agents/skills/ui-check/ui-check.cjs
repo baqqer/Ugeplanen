@@ -282,7 +282,7 @@ async function runInteractions(browser, planPath) {
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
     const read = async (key) => {
       const w = page.locator(`.completion-widget[data-widget="${key}"]`);
-      return { done: Number(await w.getAttribute('data-done')), total: Number(await w.getAttribute('data-total')), text: await w.locator('.completion-widget-value').textContent() };
+      return { done: Number(await w.getAttribute('data-done')), total: Number(await w.getAttribute('data-total')), text: await w.getAttribute('title'), complete: await w.evaluate((el) => el.classList.contains('is-complete')) };
     };
     const allBefore = await read('all');
     const greenBefore = await read('green');
@@ -293,8 +293,9 @@ async function runInteractions(browser, planPath) {
     const allAfter = await read('all');
     const greenAfter = await read('green');
     if (allAfter.done !== allBefore.done + 1 || greenAfter.done !== greenBefore.done + 1) throw new Error(`widgets did not count the toggle: all ${allBefore.done}->${allAfter.done}, green ${greenBefore.done}->${greenAfter.done}`);
-    const want = `${Math.floor(greenAfter.done * 100 / greenAfter.total)}%`;
-    if (greenAfter.text !== want) throw new Error(`green widget shows ${greenAfter.text}, want ${want}`);
+    const want = `Grøn: ${greenAfter.done} / ${greenAfter.total} (${Math.floor(greenAfter.done * 100 / greenAfter.total)}%)`;
+    if (greenAfter.text !== want) throw new Error(`green widget says ${greenAfter.text}, want ${want}`);
+    if (greenAfter.complete !== (greenAfter.done === greenAfter.total)) throw new Error('green circle filled state is wrong');
     await page.reload({ waitUntil: 'networkidle' });
     const reloaded = await read('green');
     if (reloaded.done !== greenAfter.done || reloaded.total !== greenAfter.total) throw new Error('server count differs from the live count after reload');

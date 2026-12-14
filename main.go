@@ -118,6 +118,10 @@ type Settings struct {
 	RowTapToggle      bool   `json:"row_tap_toggle"`      // true or false (tap entire task row to toggle done)
 	AutoResetWeek     bool   `json:"auto_reset_week"`     // true or false (automatically reset week plan when new week starts)
 	DaysShown         int    `json:"days_shown"`          // 0 = this week and next week; 1-7 = that many days starting today
+	// CompletionWidgets lists the completion widgets shown at the top of the
+	// dashboard: "all" and/or any of taskColors. Empty shows none.
+	CompletionWidgets   []string `json:"completion_widgets"`
+	WidgetsIncludeAdHoc bool     `json:"widgets_include_adhoc"` // true or false (one-off tasks count in the completion widgets)
 }
 
 // maxDaysShown is the largest rolling day count. Seven days from any weekday
@@ -234,6 +238,11 @@ var translations = map[string]map[string]string{
 		"reset_success":              "Ugen blev nulstillet succesfuldt!",
 		"adhoc":                      "Ad-hoc",
 		"this_week":                  "Denne uge",
+		"widgets_header":             "Fremskridt",
+		"widgets_hint":               "Vælg hvilke felter der viser, hvor mange procent af denne uges opgaver der er udført, øverst på forsiden.",
+		"widgets_label":              "Udført i denne uge",
+		"widget_all":                 "Alle opgaver",
+		"widgets_include_adhoc":      "Medregn ad-hoc-opgaver",
 		"next_week":                  "Næste uge",
 		"confirm_delete_adhoc":       "Vil du slette denne opgave?",
 		"reset_week_button":          "Nulstil denne uge",
@@ -319,6 +328,11 @@ var translations = map[string]map[string]string{
 		"reset_success":              "Week reset successfully!",
 		"adhoc":                      "Ad-hoc",
 		"this_week":                  "This week",
+		"widgets_header":             "Progress",
+		"widgets_hint":               "Choose which boxes show the percentage of this week's tasks that are done, at the top of the dashboard.",
+		"widgets_label":              "Done this week",
+		"widget_all":                 "All tasks",
+		"widgets_include_adhoc":      "Count ad-hoc tasks",
 		"next_week":                  "Next week",
 		"confirm_delete_adhoc":       "Delete this task?",
 		"reset_week_button":          "Reset this week",
@@ -346,16 +360,18 @@ func loadPlan() error {
 			_, currentWeek := time.Now().ISOWeek()
 			currentState = AppState{
 				Settings: Settings{
-					Language:          "da",
-					DesktopLayout:     "horizontal",
-					MobileLayout:      "vertical",
-					ShowPassedDays:    true,
-					HighlightToday:    true,
-					ShowDates:         true,
-					ShowWeekNumber:    true,
-					TouchFriendlyMode: false,
-					RowTapToggle:      false,
-					AutoResetWeek:     false,
+					Language:            "da",
+					DesktopLayout:       "horizontal",
+					MobileLayout:        "vertical",
+					ShowPassedDays:      true,
+					HighlightToday:      true,
+					ShowDates:           true,
+					ShowWeekNumber:      true,
+					TouchFriendlyMode:   false,
+					RowTapToggle:        false,
+					AutoResetWeek:       false,
+					CompletionWidgets:   []string{},
+					WidgetsIncludeAdHoc: true,
 				},
 				WeekPlan: WeekPlan{
 					Monday:    Day{DayNameDa: "Mandag", DayNameEn: "Monday", Tasks: []Task{}},
@@ -411,6 +427,16 @@ func loadPlan() error {
 	}
 	// A missing days_shown decodes as 0, which keeps the two-week dashboard.
 	currentState.Settings.DaysShown = clampDaysShown(currentState.Settings.DaysShown)
+	currentState.Settings.CompletionWidgets = normalizeCompletionWidgets(currentState.Settings.CompletionWidgets)
+	// widgets_include_adhoc defaults to true, but a missing key decodes as false.
+	var rawSettings struct {
+		Settings map[string]json.RawMessage `json:"settings"`
+	}
+	if json.Unmarshal(file, &rawSettings) == nil {
+		if _, ok := rawSettings.Settings["widgets_include_adhoc"]; !ok {
+			currentState.Settings.WidgetsIncludeAdHoc = true
+		}
+	}
 
 	// Detect if NextWeekPlan is completely uninitialized (e.g. upgrading from an older schema)
 	nextWeekUninitialized := currentState.NextWeekPlan.Monday.DayNameDa == ""
@@ -887,6 +913,15 @@ type TemplateData struct {
 // TaskColors lists the task colors for templates, in the order they are offered.
 func (TemplateData) TaskColors() []string { return taskColors }
 
+// WidgetKeys lists every completion widget for the settings page, in the order
+// they are shown on the dashboard.
+func (TemplateData) WidgetKeys() []string { return completionWidgetKeys() }
+
+// CompletionWidgets gives the enabled completion widgets with this week's counts.
+func (td TemplateData) CompletionWidgets() []CompletionWidget {
+	return weekCompletion(td.State.WeekPlan, td.State.Settings.CompletionWidgets, td.State.Settings.WidgetsIncludeAdHoc)
+}
+
 func getTemplateData() TemplateData {
 	stateMu.RLock()
 	defer stateMu.RUnlock()
@@ -1018,6 +1053,71 @@ func normalizeTime(s string) (string, bool) {
 
 // taskColors are the task colors the UI offers ("default" is no color).
 var taskColors = []string{"default", "red", "green", "blue", "yellow", "purple"}
+
+// completionWidgetKeys returns "all" followed by every task color: every
+// completion widget there is, in dashboard order.
+func completionWidgetKeys() []string {
+	return append([]string{"all"}, taskColors...)
+}
+
+// normalizeCompletionWidgets drops unknown and repeated keys and puts the rest
+// in completionWidgetKeys order. It never returns nil, so the JSON stays a list.
+func normalizeCompletionWidgets(keys []string) []string {
+	want := map[string]bool{}
+	for _, k := range keys {
+		want[k] = true
+	}
+	out := []string{}
+	for _, k := range completionWidgetKeys() {
+		if want[k] {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// CompletionWidget is one completion widget on the dashboard: how many of the
+// week's tasks of one color (or of all colors, for Key "all") are done.
+type CompletionWidget struct {
+	Key   string // "all" or a task color
+	Done  int
+	Total int
+}
+
+// Percent is Done as a whole percentage of Total, rounded down, or 0 with no tasks.
+func (cw CompletionWidget) Percent() int {
+	if cw.Total == 0 {
+		return 0
+	}
+	return cw.Done * 100 / cw.Total
+}
+
+// weekCompletion counts done and total tasks in week for each widget key.
+// Ad-hoc (one-off) tasks count only when includeAdHoc is set.
+func weekCompletion(week WeekPlan, keys []string, includeAdHoc bool) []CompletionWidget {
+	widgets := make([]CompletionWidget, 0, len(keys))
+	for _, k := range keys {
+		widgets = append(widgets, CompletionWidget{Key: k})
+	}
+	for _, d := range week.Days() {
+		for _, t := range d.Day.Tasks {
+			if t.AdHoc && !includeAdHoc {
+				continue
+			}
+			color := normalizeColor(t.Color)
+			for i := range widgets {
+				if widgets[i].Key != "all" && widgets[i].Key != color {
+					continue
+				}
+				widgets[i].Total++
+				if t.Done {
+					widgets[i].Done++
+				}
+			}
+		}
+	}
+	return widgets
+}
 
 // normalizeColor returns color if it is one of taskColors, and "default" otherwise.
 func normalizeColor(color string) string {
@@ -1355,6 +1455,7 @@ func main() {
 		}
 
 		req.DaysShown = clampDaysShown(req.DaysShown)
+		req.CompletionWidgets = normalizeCompletionWidgets(req.CompletionWidgets)
 
 		stateMu.Lock()
 		currentState.Settings = req

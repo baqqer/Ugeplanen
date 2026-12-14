@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=15">
+  <link rel="stylesheet" href="/static/css/style.css?v=16">
 </head>
 <body class="{{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }} {{ if .State.Settings.RowTapToggle }}row-tap-toggle{{ end }} dashboard">
   <div class="container">
@@ -19,6 +19,23 @@
         </a>
       </div>
     </header>
+
+    {{ with .CompletionWidgets }}
+    <section class="completion-widgets" aria-label="{{ index $.Trans "widgets_label" }}" data-include-adhoc="{{ $.State.Settings.WidgetsIncludeAdHoc }}">
+      {{ range . }}
+      {{ $label := index $.Trans (printf "color_%s" .Key) }}{{ if eq .Key "all" }}{{ $label = index $.Trans "widget_all" }}{{ end }}
+      <div class="completion-widget widget-{{ .Key }}{{ if and .Total (eq .Done .Total) }} is-complete{{ end }}" data-widget="{{ .Key }}" data-done="{{ .Done }}" data-total="{{ .Total }}">
+        <div class="completion-widget-head">
+          <span class="swatch swatch-{{ .Key }}" aria-hidden="true"></span>
+          <span class="completion-widget-label">{{ $label }}</span>
+        </div>
+        <div class="completion-widget-percent"><span class="completion-widget-value">{{ if .Total }}{{ .Percent }}%{{ else }}–{{ end }}</span></div>
+        <div class="completion-widget-bar" role="progressbar" aria-label="{{ $label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ .Percent }}"><span style="width: {{ .Percent }}%"></span></div>
+        <div class="completion-widget-count">{{ .Done }} / {{ .Total }}</div>
+      </div>
+      {{ end }}
+    </section>
+    {{ end }}
 
     {{/* Phones (body.is-mobile) see this instead of the sections below: one day at a
          time, today first, with a swipe or a tab to reach the next seven days. */}}
@@ -58,7 +75,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=15"></script>
+  <script src="/static/js/app.js?v=16"></script>
 </body>
 </html>
 {{ define "daycard" }}

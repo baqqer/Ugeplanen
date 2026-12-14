@@ -18,6 +18,7 @@ Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks
 * **Edit tasks from the dashboard**: the pencil next to each day's `+` turns on edit mode for that day. Tap a task to change its title, color or time, or to delete it. Changes apply to that day only; use the template editor to change every week.
 * **Completion widgets**: circles in the header, next to the icon buttons and just as tall, one per task color plus one for all tasks (a ring with every color). Each shows the percentage of this week's tasks in it that are done. A circle is an outline while some are left, and fills in once they are all done; it changes as soon as a task is ticked off. Hover or a screen reader also gives the count. Turn them on in Settings under **Fremskridt** / **Progress**. **Count ad-hoc tasks** decides whether one-off tasks are included (on by default). On phones the circles shrink to fit (and scroll sideways if even that isn't enough), and with three or more the title text makes room for them (the calendar icon stays).
 * **Calm header**: the page title on the left and two icon buttons on the right, for the template editor and settings.
+* **Footer on every page**: **Ugeplanen © <year> Donkey.dk** (the year follows the clock), the running version (the release tag such as `v0.0.3`, a numbered dev build such as `v0.0.4-dev.12` for `:dev` images, or `dev` for local builds). The version, with the GitHub icon, links to the source code on GitHub.
 
 ### Devices and the phone design
 
@@ -57,7 +58,8 @@ ugeplanen/
 ├── templates/
 │   ├── dashboard.html       # Dashboard: week grid for tablets/desktops and the one-day phone view
 │   ├── settings.html        # Settings page
-│   └── manage_templates.html # Master template editor
+│   ├── manage_templates.html # Master template editor
+│   └── footer.html          # Shared page footer (copyright, version linked to GitHub)
 ├── static/
 │   ├── css/style.css        # All styling (light/dark, tablet, phone, touch modes)
 │   └── js/app.js            # Device detection, phone swipe, quick-add, edit mode, settings and template editor
@@ -121,9 +123,10 @@ ghcr.io/baqqer/ugeplanen
 | `0.0.1` | An exact release (`vX.Y.Z` tag without the `v`) |
 | `0.0` | The newest patch release of a minor version |
 | `dev` | The newest build of `main` (development, may be broken) |
+| `0.0.4-dev.12` | One specific dev build: build number 12 (it counts up with every dev build), made after release `v0.0.4`. The footer shows the same version |
 | `sha-abc1234` | A specific `main` commit (first 7 characters of the commit hash) |
 
-Release tags are only published when a version tag (`vX.Y.Z`) is pushed. The `dev` and `sha-*` tags are built automatically every time `main` passes CI, so they let you try changes before the next release. Stick with `latest` for everyday use.
+Release tags are only published when a version tag (`vX.Y.Z`) is pushed. The `dev`, `*-dev.N` and `sha-*` tags are built automatically every time `main` passes CI, so they let you try changes before the next release. Stick with `latest` for everyday use.
 
 The image is public, so no login is needed. The server listens on port `9000` inside the container and keeps all its data in `/app/plan.json`.
 

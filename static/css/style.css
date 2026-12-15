@@ -867,6 +867,12 @@ body.is-tablet .swipe-day-track {
   appearance: none;
 }
 
+/* Desktop browsers don't zoom in on focus, so there the native time field can
+   be smaller and still fit a 12-hour time and the clock icon in narrow columns */
+body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
+  font-size: 0.875rem;
+}
+
 .quick-add-task-form input[type="time"]:focus,
 .task-edit-form input[type="time"]:focus,
 .edit-tasks-table input[type="time"]:focus {
@@ -1057,8 +1063,21 @@ body.is-tablet .swipe-day-track {
   margin-bottom: 0.5rem;
 }
 
-/* Room for a time and the red cross that clears it */
-.edit-tasks-table col.col-time { width: 9rem; }
+/* Room for a time (with the browser's clock icon) and the red cross that clears it */
+.edit-tasks-table col.col-time { width: 10.5rem; }
+
+/* The red cross keeps its place while there is no time, so every row's time
+   field is the same width and a set time is never squeezed */
+.edit-tasks-table .btn-clear-time {
+  display: inline-flex;
+  visibility: hidden;
+}
+
+.edit-tasks-table .quick-add-time-field.has-time .btn-clear-time {
+  visibility: visible;
+}
+
+
 /* Room for the six color swatches on one line (as on the dashboard) */
 .edit-tasks-table col.col-color { width: 12.5rem; }
 
@@ -1148,7 +1167,7 @@ select.input-color:focus {
 
   .edit-tasks-table tr.task-row {
     display: grid;
-    grid-template-columns: 8.5rem 1fr auto;
+    grid-template-columns: 9.5rem 1fr auto;
     gap: 0.25rem;
     padding: 0.375rem 0;
     border-bottom: 1px solid var(--border);

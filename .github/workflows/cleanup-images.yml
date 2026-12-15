@@ -3,8 +3,9 @@ name: Clean up images
 # Deletes old container images from ghcr.io/baqqer/ugeplanen.
 #
 # Every week (and when started by hand) it deletes dev builds from main
-# (tags <version>-dev.<n> and sha-<short sha>, see dev-image.yml) except the
-# newest 10, plus untagged versions left behind by moved tags. It never
+# (tags <version>-dev.<PR>.<build>, the older <version>-dev.<n> and
+# sha-<short sha>, see dev-image.yml) except the newest 10, plus
+# untagged versions left behind by moved tags. It never
 # deletes :dev, :latest or a release tag (e.g. 0.0.4, 0.0).
 #
 # Started by hand it is a dry run by default: the log and the job summary
@@ -46,7 +47,7 @@ jobs:
           use-regex: true
           # Patterns must pass the action's ReDoS check (safe-regex2): no
           # quantifier on a group that holds one, so no (\.\d+)?.
-          delete-tags: '^(\d+\.\d+\.\d+-dev\.\d+|sha-[0-9a-f]+)$'
+          delete-tags: '^(\d+\.\d+\.\d+-dev\.\d+|\d+\.\d+\.\d+-dev\.\d+\.\d+|sha-[0-9a-f]+)$'
           exclude-tags: '^(dev|latest|\d+\.\d+|\d+\.\d+\.\d+)$'
           keep-n-tagged: 10
           delete-untagged: true

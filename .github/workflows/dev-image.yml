@@ -1,9 +1,11 @@
 name: Dev image
 
 # Publishes an unstable container image from main after CI passes.
-# Tags: dev (moves with main), <last release>-dev.<build number> (fixed, e.g.
-# 0.0.4-dev.12) and sha-<short sha> (fixed). The build number is this
-# workflow's run number, so every dev build gets its own number.
+# Tags: dev (moves with main), <last release>-dev.<PR>.<build> (fixed, e.g.
+# 0.0.4-dev.33.57) and sha-<short sha> (fixed). <PR> is the number of the
+# merged pull request the commit came from (0 for a push without one), and
+# <build> is this workflow's run number, so every dev build gets its own
+# version.
 # The :latest tag is never touched here; only release.yml sets it.
 
 on:
@@ -32,6 +34,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@v6
         with:
@@ -40,11 +43,19 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
       - id: vars
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          sha=$(git rev-parse HEAD)
           echo "short_sha=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
           last_tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)
-          # e.g. v0.0.4-dev.12: dev build 12 (counts up with every run), made after release v0.0.4.
-          version="${last_tag}-dev.${{ github.run_number }}"
+          # The merged pull request this commit came from; 0 when there is none.
+          pr=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}/pulls" \
+            --jq '[.[] | select(.merged_at != null)][0].number // empty' 2>/dev/null || true)
+          case "$pr" in ''|*[!0-9]*) pr=0 ;; esac
+          # e.g. v0.0.4-dev.33.57: built from PR #33 by dev build 57 (counts up
+          # with every run), made after release v0.0.4.
+          version="${last_tag}-dev.${pr}.${{ github.run_number }}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "image_tag=${version#v}" >> "$GITHUB_OUTPUT"
           echo "Dev version: $version"

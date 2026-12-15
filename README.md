@@ -19,7 +19,7 @@ Each day has a short list of small tasks: make the bed, feed the cat, homework, 
 - Built for touch. Tablets come first, phones work well, and desktop browsers are fine too.
 - Optional progress circles for today and short motivational messages in the header.
 - Danish and English, light and dark theme.
-- A single Go binary with no dependencies. All data lives in one JSON file, with daily backups.
+- A small Go server with no third-party dependencies. All data lives in one JSON file, with daily backups.
 - No accounts and no login. Anyone on your LAN can use it.
 
 <p>

@@ -1446,6 +1446,13 @@ select.input-color:focus {
   overflow-x: auto;
 }
 
+.restore-notice-link {
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
 .restore-notice-actions {
   display: flex;
   flex-wrap: wrap;

@@ -299,10 +299,10 @@ var translations = map[string]map[string]string{
 		"day":                        "Dag",
 		"actions":                    "Handlinger",
 		"save_success":               "Ugeplanen blev gemt succesfuldt!",
-		"restore_notice_title":       "Planen er gendannet fra en sikkerhedskopi",
+		"restore_notice_title":       "Ugeplanen er gendannet fra en sikkerhedskopi",
 		"restore_notice_text":        "plan.json var tom eller beskadiget, da serveren startede, så den er gendannet fra sikkerhedskopien fra %s. Ændringer lavet efter den dag kan mangle.",
 		"restore_notice_logs":        "Hent serverloggen med kommandoen herunder. Bruger du Podman, så skriv podman i stedet for docker. Kører serveren uden container, så kopiér det, den har skrevet i terminalen.",
-		"restore_notice_issue":       "Opret en sag på GitHub, og vedhæft loggen",
+		"restore_notice_issue":       "Opret en sag på GitHub, og vedhæft loggen:",
 		"restore_notice_dismiss":     "Luk",
 		"confirm_discard":            "Er du sikker på, at du vil forlade siden? Ulæste ændringer vil gå tabt.",
 		"today":                      "I dag",
@@ -411,7 +411,7 @@ var translations = map[string]map[string]string{
 		"restore_notice_title":       "The plan was restored from a backup",
 		"restore_notice_text":        "plan.json was empty or damaged when the server started, so it was restored from the backup from %s. Changes made after that day may be missing.",
 		"restore_notice_logs":        "Get the server log with the command below. With Podman, type podman instead of docker. If the server runs without a container, copy what it printed in its terminal.",
-		"restore_notice_issue":       "Create an issue on GitHub and attach the log",
+		"restore_notice_issue":       "Create an issue on GitHub and attach the log:",
 		"restore_notice_dismiss":     "Close",
 		"confirm_discard":            "Are you sure you want to leave? Unsaved changes will be lost.",
 		"today":                      "Today",
@@ -1351,6 +1351,11 @@ type TemplateData struct {
 
 // IssuesURL is where users report problems, linked from the restore notice.
 func (TemplateData) IssuesURL() string { return repoURL + "/issues/new" }
+
+// IssuesLabel is IssuesURL as readable link text, without "https://".
+func (d TemplateData) IssuesLabel() string {
+	return strings.TrimPrefix(repoURL, "https://") + "/issues"
+}
 
 // formatBackupDate formats a backup's 2006-01-02 date for lang.
 func formatBackupDate(date, lang string) string {

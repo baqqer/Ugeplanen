@@ -947,6 +947,48 @@ func TestDashboardDaysShownRendering(t *testing.T) {
 	}
 }
 
+// Desktop browsers get the swipe view (with its arrow buttons) only with the
+// horizontal layout; the vertical layout keeps the week grid as a list.
+func TestDashboardDesktopSwipe(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": getDayIndex,
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
+	}
+	tmpl, err := parsePage("dashboard.html", funcMap)
+	if err != nil {
+		t.Fatalf("Failed to parse dashboard.html: %v", err)
+	}
+	for _, tc := range []struct {
+		layout string
+		swipe  bool
+	}{{"horizontal", true}, {"vertical", false}} {
+		td := TemplateData{
+			Language:   "en",
+			Trans:      translations["en"],
+			CurrentDay: "monday",
+			State: AppState{
+				Settings:     Settings{Language: "en", DesktopLayout: tc.layout, DaysShown: 3},
+				WeekPlan:     namedWeek("this"),
+				NextWeekPlan: namedWeek("next"),
+			},
+		}
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, td); err != nil {
+			t.Fatalf("Failed to execute dashboard.html: %v", err)
+		}
+		out := buf.String()
+		if got := strings.Contains(out, `class="swipe-days desktop-swipe"`); got != tc.swipe {
+			t.Errorf("%s: desktop-swipe class present = %v, want %v", tc.layout, got, tc.swipe)
+		}
+		for _, want := range []string{`data-max-cols="3"`, `class="swipe-arrow swipe-arrow-prev"`, `aria-label="Later days"`} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: expected %s", tc.layout, want)
+			}
+		}
+	}
+}
+
 func TestSavePlanAtomicCleansUpTempFileOnFailure(t *testing.T) {
 	dir := t.TempDir()
 

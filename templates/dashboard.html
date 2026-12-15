@@ -41,8 +41,11 @@
 
     {{/* Phones and tablets (body.is-mobile / body.is-tablet) see this instead of the
          sections below: today first, as many days side by side as fit (at most 5),
-         with a swipe or a tab to reach the rest of the next seven days. */}}
-    <section class="swipe-days" id="week-swipe">
+         with a swipe or a tab to reach the rest of the next seven days. Desktop
+         browsers (body.is-desktop) see it too with the horizontal layout: as many
+         days as fit (at most 7, and at most days_shown when that is set), moved
+         with the tabs or the arrow buttons only. */}}
+    <section class="swipe-days{{ if eq .State.Settings.DesktopLayout "horizontal" }} desktop-swipe{{ end }}" id="week-swipe" data-max-cols="{{ .State.Settings.DaysShown }}">
       <nav class="swipe-day-tabs" aria-label="{{ index .Trans "swipe_days_label" }}">
         {{ range $i, $c := .SwipeDays }}
         <button type="button" class="swipe-day-tab{{ if eq $i 0 }} is-active{{ end }}" data-index="{{ $i }}" aria-controls="swipe-day-{{ $c.WeekTarget }}-{{ $c.Key }}" aria-label="{{ getDayName $c.Day $.Language }} {{ getDayDate $c.Key $.Language $c.OffsetDays }}"{{ if eq $i 0 }} aria-current="true"{{ end }}>
@@ -51,19 +54,19 @@
         </button>
         {{ end }}
       </nav>
-      <div class="swipe-day-track">
-        {{ range .SwipeDays }}{{ template "daycard" . }}{{ end }}
+      <div class="swipe-day-viewport">
+        <button type="button" class="swipe-arrow swipe-arrow-prev" title="{{ index .Trans "earlier_days" }}" aria-label="{{ index .Trans "earlier_days" }}" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <div class="swipe-day-track">
+          {{ range .SwipeDays }}{{ template "daycard" . }}{{ end }}
+        </div>
+        <button type="button" class="swipe-arrow swipe-arrow-next" title="{{ index .Trans "later_days" }}" aria-label="{{ index .Trans "later_days" }}" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
     </section>
 
     {{ if gt .State.Settings.DaysShown 0 }}
     <section class="week-section" id="week-upcoming">
-      <div class="week-scroll">
-        {{ template "weekarrow" (index .Trans "earlier_days") }}
-        <div class="week-grid desktop-{{ .State.Settings.DesktopLayout }} days-{{ .State.Settings.DaysShown }}">
-          {{ range .UpcomingDays }}{{ template "daycard" . }}{{ end }}
-        </div>
-        {{ template "weekarrow-next" (index .Trans "later_days") }}
+      <div class="week-grid desktop-{{ .State.Settings.DesktopLayout }} days-{{ .State.Settings.DaysShown }}">
+        {{ range .UpcomingDays }}{{ template "daycard" . }}{{ end }}
       </div>
     </section>
     {{ else }}
@@ -72,12 +75,8 @@
       {{ if .IsCurrent }}<h2 class="week-title">{{ else }}<summary class="week-title">{{ end }}
         {{ .Title }}{{ if $.State.Settings.ShowWeekNumber }}<span class="week-number-sub"> · {{ index $.Trans "week" }} {{ .WeekNum }}</span>{{ end }}
       {{ if .IsCurrent }}</h2>{{ else }}</summary>{{ end }}
-      <div class="week-scroll">
-        {{ template "weekarrow" (index $.Trans "earlier_days") }}
-        <div class="week-grid desktop-{{ $.State.Settings.DesktopLayout }}">
-          {{ range .Cards $ }}{{ template "daycard" . }}{{ end }}
-        </div>
-        {{ template "weekarrow-next" (index $.Trans "later_days") }}
+      <div class="week-grid desktop-{{ $.State.Settings.DesktopLayout }}">
+        {{ range .Cards $ }}{{ template "daycard" . }}{{ end }}
       </div>
     {{ if .IsCurrent }}</section>{{ else }}</details>{{ end }}
     {{ end }}
@@ -91,10 +90,6 @@
   <script src="/static/js/app.js?v=31"></script>
 </body>
 </html>
-{{/* Arrow buttons for the horizontal week grid on desktop, shown by CSS only when
-     the grid has more days than fit side by side (app.js toggles them). */}}
-{{ define "weekarrow" }}<button type="button" class="week-arrow week-arrow-prev" title="{{ . }}" aria-label="{{ . }}" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>{{ end }}
-{{ define "weekarrow-next" }}<button type="button" class="week-arrow week-arrow-next" title="{{ . }}" aria-label="{{ . }}" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>{{ end }}
 {{ define "daycard" }}
         {{ $r := .Root }}{{ $wt := .WeekTarget }}{{ $key := .Key }}
         <div class="day-card{{ if .IsToday }} is-today{{ end }}" id="{{ .IDPrefix }}day-{{ $wt }}-{{ $key }}"{{ if .IsToday }} aria-current="date"{{ end }}>

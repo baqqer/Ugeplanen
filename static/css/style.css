@@ -294,7 +294,7 @@ body.is-tablet .container {
    sideways scroll-snap track. As many days sit side by side as fit, at most 5:
    a day needs about 180px on a tablet and 240px on a phone, so a phone in
    portrait shows one day. Swipe (or tap a tab) to reach the rest. Desktop
-   browsers keep the week grid and never see this. */
+   browsers see it only with the horizontal layout (below). */
 .swipe-days {
   display: none;
   container-type: inline-size;
@@ -413,58 +413,54 @@ body.is-tablet .swipe-day-track {
   body.is-mobile .swipe-day-track { --swipe-cols: 4; }
 }
 
-/* Horizontal week grid on desktop: the same sums as the tablet swipe view. A day
-   needs about 180px, so as many days sit side by side as fit (at most 7, one
-   week); the rest scroll sideways, with arrow buttons for the mouse. app.js
-   (fitDays) then takes days off while a task title doesn't fit, as on tablets,
-   and never shows more columns than the grid has days. */
-.week-scroll {
-  position: relative;
-  container-type: inline-size;
+/* Desktop browsers with the horizontal layout get the swipe view too, with the
+   same sums at about 180px a day (at most 7). It moves only with the tabs and
+   the arrow buttons: overflow is hidden, so a mouse wheel, trackpad or drag
+   never scrolls it. app.js scrolls it and caps the days at days_shown. */
+body.is-desktop .swipe-days.desktop-swipe {
+  display: block;
 }
 
-body.is-desktop .week-grid.desktop-horizontal {
-  --swipe-cols: 1;
-  --swipe-gap: 0.5rem;
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  gap: var(--swipe-gap);
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-}
-
-body.is-desktop .week-grid.desktop-horizontal::-webkit-scrollbar {
+body.is-desktop .swipe-days.desktop-swipe ~ .week-section {
   display: none;
 }
 
-body.is-desktop .week-grid.desktop-horizontal > .day-card {
-  flex: 0 0 calc((100% - (var(--swipe-cols) - 1) * var(--swipe-gap)) / var(--swipe-cols));
-  scroll-snap-align: start;
+.swipe-day-viewport {
+  position: relative;
+}
+
+body.is-desktop .swipe-day-track {
+  --swipe-gap: 0.5rem;
+  overflow-x: hidden;
+  scroll-snap-type: none;
 }
 
 @container (min-width: 368px) {
-  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 2; }
+  body.is-desktop .swipe-day-track { --swipe-cols: 2; }
 }
 @container (min-width: 556px) {
-  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 3; }
+  body.is-desktop .swipe-day-track { --swipe-cols: 3; }
 }
 @container (min-width: 744px) {
-  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 4; }
+  body.is-desktop .swipe-day-track { --swipe-cols: 4; }
 }
 @container (min-width: 932px) {
-  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 5; }
+  body.is-desktop .swipe-day-track { --swipe-cols: 5; }
 }
 @container (min-width: 1120px) {
-  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 6; }
+  body.is-desktop .swipe-day-track { --swipe-cols: 6; }
 }
 @container (min-width: 1308px) {
-  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 7; }
+  body.is-desktop .swipe-day-track { --swipe-cols: 7; }
 }
 
-.week-arrow {
+/* Arrow buttons: desktop only, shown by app.js while there are days that way.
+   They sit mostly in the page margin, so they cover little of the outer days. */
+.swipe-arrow {
+  display: none;
+}
+
+body.is-desktop .swipe-arrow:not([hidden]) {
   position: absolute;
   top: 50%;
   z-index: 2;
@@ -483,23 +479,18 @@ body.is-desktop .week-grid.desktop-horizontal > .day-card {
   cursor: pointer;
 }
 
-.week-arrow[hidden] {
-  display: none;
-}
-
-.week-arrow:hover {
+body.is-desktop .swipe-arrow:hover {
   background-color: var(--primary);
   border-color: var(--primary);
   color: #ffffff;
 }
 
-/* Mostly in the page margin, so they cover little of the first and last day */
-.week-arrow-prev { left: -1.25rem; }
-.week-arrow-next { right: -1.25rem; }
+.swipe-arrow-prev { left: -1.25rem; }
+.swipe-arrow-next { right: -1.25rem; }
 
 @media (max-width: 768px) {
-  .week-arrow-prev { left: -0.875rem; }
-  .week-arrow-next { right: -0.875rem; }
+  .swipe-arrow-prev { left: -0.875rem; }
+  .swipe-arrow-next { right: -0.875rem; }
 }
 
 /* Day Cards */

@@ -170,8 +170,8 @@ func TestTemplates(t *testing.T) {
 	if strings.Contains(outSettings, `<select id="settings-mobile-layout"`) {
 		t.Error("expected no phone layout control on the settings page")
 	}
-	if !strings.Contains(outSettings, translations["da"]["auto_reset_week_hint"]) {
-		t.Error("expected the settings page to explain the automatic weekly reset")
+	if strings.Contains(outSettings, "settings-auto-reset-week") {
+		t.Error("expected no automatic weekly reset setting on the settings page")
 	}
 }
 
@@ -332,8 +332,7 @@ func TestWeekTransition(t *testing.T) {
 	stateMu.Lock()
 	currentState = AppState{
 		Settings: Settings{
-			Language:      "da",
-			AutoResetWeek: true,
+			Language: "da",
 		},
 		WeekPlan: WeekPlan{
 			Monday: Day{
@@ -383,38 +382,12 @@ func TestWeekTransition(t *testing.T) {
 	}
 	stateMu.RUnlock()
 
-	// 2. Transition when AutoResetWeek is enabled (wipes/resets both weeks)
+	// 2. One week later: NextWeekPlan shifts into WeekPlan
 	stateMu.Lock()
 	currentState.LastWeekNum = currentWeek - 1
 	if currentState.LastWeekNum <= 0 {
 		currentState.LastWeekNum = 52
 	}
-	currentState.Settings.AutoResetWeek = true
-	// Ensure we have our current_adhoc back
-	currentState.WeekPlan.Monday.Tasks = []Task{{ID: "current_adhoc", Title: "Current Task", Done: true}}
-	stateMu.Unlock()
-
-	checkWeekTransition()
-
-	stateMu.RLock()
-	if currentState.LastWeekNum != currentWeek {
-		t.Errorf("Expected LastWeekNum to update to %d, got %d", currentWeek, currentState.LastWeekNum)
-	}
-	if len(currentState.WeekPlan.Monday.Tasks) != 1 || currentState.WeekPlan.Monday.Tasks[0].Title != "Template Task" {
-		t.Error("Expected WeekPlan to automatically reset to TemplatePlan when week changes and AutoResetWeek is true")
-	}
-	if len(currentState.NextWeekPlan.Monday.Tasks) != 1 || currentState.NextWeekPlan.Monday.Tasks[0].Title != "Template Task" {
-		t.Error("Expected NextWeekPlan to automatically reset to TemplatePlan when week changes and AutoResetWeek is true")
-	}
-	stateMu.RUnlock()
-
-	// 3. Transition when AutoResetWeek is disabled (shifts NextWeekPlan into WeekPlan)
-	stateMu.Lock()
-	currentState.LastWeekNum = currentWeek - 1
-	if currentState.LastWeekNum <= 0 {
-		currentState.LastWeekNum = 52
-	}
-	currentState.Settings.AutoResetWeek = false
 	// Set mock NextWeekPlan with planned tasks
 	currentState.NextWeekPlan.Monday.Tasks = []Task{{ID: "planned_task_from_previous_week", Title: "Planned Task", Done: true}}
 	// Set mock WeekPlan with active tasks that should be shifted out
@@ -428,7 +401,7 @@ func TestWeekTransition(t *testing.T) {
 		t.Errorf("Expected LastWeekNum to update to %d, got %d", currentWeek, currentState.LastWeekNum)
 	}
 	if len(currentState.WeekPlan.Monday.Tasks) != 1 || currentState.WeekPlan.Monday.Tasks[0].ID != "planned_task_from_previous_week" {
-		t.Errorf("Expected WeekPlan to shift from NextWeekPlan when AutoResetWeek is false, got length %d", len(currentState.WeekPlan.Monday.Tasks))
+		t.Errorf("Expected WeekPlan to shift from NextWeekPlan on a one-week transition, got length %d", len(currentState.WeekPlan.Monday.Tasks))
 	}
 	if len(currentState.NextWeekPlan.Monday.Tasks) != 1 || currentState.NextWeekPlan.Monday.Tasks[0].Title != "Template Task" {
 		t.Error("Expected NextWeekPlan to be populated with fresh template tasks after shifting")
@@ -1344,9 +1317,8 @@ func TestLinkTemplateCopies(t *testing.T) {
 }
 
 func TestStartNewWeek(t *testing.T) {
-	setup := func(autoReset bool) {
+	setup := func() {
 		currentState = AppState{
-			Settings:     Settings{AutoResetWeek: autoReset},
 			WeekPlan:     WeekPlan{Monday: Day{Tasks: []Task{{ID: "old_adhoc", Title: "Last week's one-off", AdHoc: true}, {ID: "old_tpl", Title: "Template", Done: true, TemplateID: "t1"}}}},
 			NextWeekPlan: WeekPlan{Monday: Day{Tasks: []Task{{ID: "next_adhoc", Title: "Planned one-off", AdHoc: true}, {ID: "next_tpl", Title: "Template", Done: true, TemplateID: "t1"}}}},
 			TemplatePlan: WeekPlan{Monday: Day{Tasks: []Task{{ID: "t1", Title: "Template"}}}},
@@ -1360,8 +1332,8 @@ func TestStartNewWeek(t *testing.T) {
 		return m
 	}
 
-	// One week later, no auto reset: next week moves forward as it is.
-	setup(false)
+	// One week later: next week moves forward as it is.
+	setup()
 	startNewWeek(true)
 	if cur := titles(currentState.WeekPlan.Monday); len(cur) != 2 || cur["Planned one-off"].ID != "next_adhoc" || !cur["Template"].Done {
 		t.Errorf("expected next week to become this week, got %+v", currentState.WeekPlan.Monday.Tasks)
@@ -1370,22 +1342,8 @@ func TestStartNewWeek(t *testing.T) {
 		t.Errorf("expected a fresh next week without ad-hoc tasks, got %+v", next)
 	}
 
-	// One week later with auto reset: fresh template plus next week's one-offs.
-	setup(true)
-	startNewWeek(true)
-	cur := titles(currentState.WeekPlan.Monday)
-	if len(cur) != 2 || cur["Template"].Done || cur["Planned one-off"].ID != "next_adhoc" {
-		t.Errorf("expected template tasks reset and next week's one-off moved, got %+v", currentState.WeekPlan.Monday.Tasks)
-	}
-	if _, ok := cur["Last week's one-off"]; ok {
-		t.Error("last week's one-off should be gone")
-	}
-	if next := currentState.NextWeekPlan.Monday.Tasks; len(next) != 1 || next[0].AdHoc {
-		t.Errorf("expected a fresh next week without ad-hoc tasks, got %+v", next)
-	}
-
 	// More than a week later: both weeks fresh from the template.
-	setup(false)
+	setup()
 	startNewWeek(false)
 	for _, d := range []Day{currentState.WeekPlan.Monday, currentState.NextWeekPlan.Monday} {
 		if len(d.Tasks) != 1 || d.Tasks[0].AdHoc || d.Tasks[0].Done || d.Tasks[0].TemplateID != "t1" {

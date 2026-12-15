@@ -34,7 +34,6 @@ Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait
 
 * **Master template**: the template editor (pencil icon in the header) holds the standard week of repeating tasks, with time, title and color. The time works as on the dashboard: it is optional, iPhone, iPad and Mac get the system time picker, other devices type the time (e.g. `8:30` or `830`, saved as `HH:MM`), and a red × removes a time. A typed time that isn't a real time is marked in red and blocks saving (and copying) until it is fixed. A task can be copied to other weekdays. Saving the template changes only what you changed in it: a new task is added to both weeks, a changed task is updated (and stays ticked off if it was), and a removed task disappears. Tasks you ticked off, edited or deleted on the dashboard are otherwise left as they are, and one-off tasks are kept.
 * **New weeks**: when a new ISO week starts, next week becomes this week (with the one-off tasks added for its days and anything already ticked off) and a fresh next week is made from the template. If more than a week has passed, both weeks are made fresh from the template. A one-off task belongs to its own day in its own week and never moves to another week: last week's one-off tasks are dropped.
-* **Automatic weekly reset** (optional setting): on a new week, this week is rebuilt from the template instead, with no tasks ticked off. The one-off tasks added for this week's days stay on them.
 * **Reset this week**: a button on the settings page (under **Denne uge** / **This week**) sets this week's template tasks back to the template, not done. It asks first. One-off tasks stay.
 
 ### Under the hood
@@ -215,7 +214,6 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
     "highlight_today": true,
     "show_dates": true,
     "show_week_number": true,
-    "auto_reset_week": false,
     "days_shown": 0,
     "completion_widgets": ["all", "red", "green"],
     "widgets_include_adhoc": true,

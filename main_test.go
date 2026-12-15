@@ -1202,6 +1202,53 @@ func TestNormalizeTime(t *testing.T) {
 	}
 }
 
+func TestNormalizeTemplateTimes(t *testing.T) {
+	tpl := WeekPlan{
+		Monday: Day{Tasks: []Task{
+			{Title: "Breakfast", Time: "730"},
+			{Title: "No time", Time: ""},
+		}},
+		Friday: Day{Tasks: []Task{{Title: "Lunch", Time: "12.15"}}},
+	}
+	if !normalizeTemplateTimes(&tpl) {
+		t.Fatal("expected valid template times to be accepted")
+	}
+	if got := tpl.Monday.Tasks[0].Time; got != "07:30" {
+		t.Errorf("Monday time = %q, want 07:30", got)
+	}
+	if got := tpl.Monday.Tasks[1].Time; got != "" {
+		t.Errorf("empty time = %q, want empty", got)
+	}
+	if got := tpl.Friday.Tasks[0].Time; got != "12:15" {
+		t.Errorf("Friday time = %q, want 12:15", got)
+	}
+
+	bad := WeekPlan{Sunday: Day{Tasks: []Task{{Title: "Late", Time: "25:00"}}}}
+	if normalizeTemplateTimes(&bad) {
+		t.Error("expected 25:00 to be refused")
+	}
+}
+
+func TestTemplateEditorInvalidTimeMessage(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": func(key string) int { return getDayIndex(key) },
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "Jun 29" },
+	}
+	tmpl, err := parsePage("manage_templates.html", funcMap)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	var buf bytes.Buffer
+	data := TemplateData{Language: "en", Trans: translations["en"], State: AppState{Settings: Settings{Language: "en"}}}
+	if err := tmpl.Execute(&buf, data); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	if want := `data-invalid-msg="Invalid time. Type e.g. 8:30 or 17:00."`; !strings.Contains(buf.String(), want) {
+		t.Errorf("template editor is missing %q", want)
+	}
+}
+
 func TestNormalizeColor(t *testing.T) {
 	for in, want := range map[string]string{"": "default", "red": "red", "purple": "purple", "pink": "default", "RED": "default", "default": "default"} {
 		if got := normalizeColor(in); got != want {

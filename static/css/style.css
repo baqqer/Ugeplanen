@@ -1126,6 +1126,11 @@ select.input-color:focus {
   box-shadow: 0 0 0 3px var(--primary-light);
 }
 
+.input-time.is-invalid {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
 /* Phones: each task becomes two lines, time + title, then color + actions,
    so the title field gets the full width */
 @media (max-width: 600px) {

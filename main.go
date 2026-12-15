@@ -700,6 +700,23 @@ func applyTemplateChange(target *WeekPlan, oldTpl, newTpl WeekPlan) {
 // ensureTemplateIDs gives every template task a unique ID. The template editor
 // sends IDs for its rows, but an empty or repeated ID would break the links
 // from the weeks' copies (TemplateID).
+// normalizeTemplateTimes checks every task time in a template sent by the
+// template editor and saves it as HH:MM (see normalizeTime). It returns false
+// when a time isn't a real time, so the template can be refused as a whole.
+func normalizeTemplateTimes(tpl *WeekPlan) bool {
+	for _, d := range tpl.Days() {
+		day := tpl.DayByKey(d.Key)
+		for i := range day.Tasks {
+			t, ok := normalizeTime(day.Tasks[i].Time)
+			if !ok {
+				return false
+			}
+			day.Tasks[i].Time = t
+		}
+	}
+	return true
+}
+
 func ensureTemplateIDs(tpl *WeekPlan) {
 	seen := map[string]bool{}
 	for _, d := range tpl.Days() {
@@ -1866,6 +1883,10 @@ func main() {
 			return
 		}
 
+		if !normalizeTemplateTimes(&req) {
+			http.Error(w, "Invalid time", http.StatusBadRequest)
+			return
+		}
 		ensureTemplateIDs(&req)
 		stateMu.Lock()
 		oldTpl := currentState.TemplatePlan

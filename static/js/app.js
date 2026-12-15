@@ -701,6 +701,32 @@ document.addEventListener('DOMContentLoaded', () => {
       if (radio) radio.checked = true;
     };
 
+    // Task times follow the same rules as the dashboard forms (normalizeTime):
+    // checked and tidied to HH:MM when the field loses focus, and checked again
+    // before a copy or a save.
+    const markTimeInvalid = (input, invalid) => {
+      input.classList.toggle('is-invalid', invalid);
+      if (invalid) {
+        input.setAttribute('aria-invalid', 'true');
+      } else {
+        input.removeAttribute('aria-invalid');
+      }
+    };
+    const checkRowTime = (tr) => {
+      const input = tr.querySelector('.input-time');
+      const t = normalizeTime(input.value);
+      markTimeInvalid(input, t === null);
+      if (t !== null) input.value = t;
+      return t;
+    };
+    const invalidTimeMsg = editContainer.dataset.invalidMsg || 'Invalid time';
+    const showInvalidTime = (tr) => {
+      showToast(invalidTimeMsg);
+      const input = tr.querySelector('.input-time');
+      input.focus();
+      input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+
     // Helper to bind events to a task row (works for initial and dynamically added rows)
     const bindRowEvents = (tr) => {
       colorGroup += 1;
@@ -715,6 +741,9 @@ document.addEventListener('DOMContentLoaded', () => {
       tr.querySelectorAll('.input-color input').forEach(radio => {
         radio.addEventListener('change', markDirty);
       });
+      const timeInput = tr.querySelector('.input-time');
+      timeInput.addEventListener('input', () => markTimeInvalid(timeInput, false));
+      timeInput.addEventListener('blur', () => checkRowTime(tr));
 
       // 2. Delete button handler
       const delBtn = tr.querySelector('.btn-delete-task');
@@ -738,8 +767,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const copyBtn = tr.querySelector('.btn-copy-task');
       if (copyBtn) {
         copyBtn.addEventListener('click', () => {
-          const tbody = tr.parentNode;
-          const time = tr.querySelector('.input-time').value.trim();
           const title = tr.querySelector('.input-title').value.trim();
           const color = getRowColor(tr);
 
@@ -747,12 +774,18 @@ document.addEventListener('DOMContentLoaded', () => {
             return; // Don't copy blank tasks
           }
 
+          const time = checkRowTime(tr);
+          if (time === null) {
+            showInvalidTime(tr);
+            return;
+          }
+
           currentTaskToCopy = { time, title, color };
 
           // Update modal description
           const copyModalTaskDesc = document.getElementById('copy-modal-task-desc');
           if (copyModalTaskDesc) {
-            copyModalTaskDesc.textContent = `${time} - ${title}`;
+            copyModalTaskDesc.textContent = time ? `${time} - ${title}` : title;
           }
 
           // Reset modal checkboxes
@@ -978,6 +1011,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const saveTemplateFormBtn = document.getElementById('btn-save-template-form');
     if (saveTemplateFormBtn) {
       saveTemplateFormBtn.addEventListener('click', async () => {
+        // Rows without a title aren't saved, so only their times don't matter
+        let firstInvalid = null;
+        document.querySelectorAll('.task-row').forEach(row => {
+          if (!row.querySelector('.input-title').value.trim()) return;
+          if (checkRowTime(row) === null && !firstInvalid) firstInvalid = row;
+        });
+        if (firstInvalid) {
+          showInvalidTime(firstInvalid);
+          return;
+        }
         const weekPlan = gatherWeekPlan();
         try {
           const response = await fetch('/api/save-template', {

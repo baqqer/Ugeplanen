@@ -317,10 +317,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Dashboard quick-add time field. Apple devices (iPhone, iPad, Mac) get a
-  // native time input, which opens the system time picker. Everything else keeps
-  // the typed field, which is checked and tidied to HH:MM. A red cross clears a
-  // time once one is set.
+  // Time fields (dashboard quick-add and edit forms, template editor rows).
+  // Apple devices (iPhone, iPad, Mac) get a native time input, which opens the
+  // system time picker. Everything else keeps the typed field, which is checked
+  // and tidied to HH:MM. A red cross clears a time once one is set.
   const isApple = /iphone|ipad|ipod|macintosh/i.test(navigator.userAgent || '');
 
   // Same rules as normalizeTime in main.go: "8", "830", "8.30", "08:30" -> "08:30".
@@ -336,14 +336,18 @@ document.addEventListener('DOMContentLoaded', () => {
     return String(h).padStart(2, '0') + ':' + String(min).padStart(2, '0');
   };
 
-  document.querySelectorAll('.quick-add-time-field').forEach(field => {
+  const setupTimeField = (field) => {
     let timeInput = field.querySelector('.quick-add-time');
 
-    if (isApple) {
+    // A saved time that isn't a real time (from before times were checked)
+    // keeps the typed field, so it shows as invalid instead of vanishing.
+    const startTime = normalizeTime(timeInput.value);
+    if (isApple && startTime !== null) {
       const native = document.createElement('input');
       native.type = 'time';
       native.className = timeInput.className;
       native.setAttribute('aria-label', timeInput.getAttribute('aria-label') || '');
+      native.value = startTime;
       timeInput.replaceWith(native);
       timeInput = native;
       field.classList.add('has-native-time');
@@ -367,7 +371,7 @@ document.addEventListener('DOMContentLoaded', () => {
       update();
     });
     timeInput.addEventListener('change', update);
-    if (!isApple) {
+    if (timeInput.type !== 'time') {
       timeInput.addEventListener('blur', () => {
         const t = normalizeTime(timeInput.value);
         if (t === null) {
@@ -405,7 +409,10 @@ document.addEventListener('DOMContentLoaded', () => {
       markInvalid(false);
       update();
     };
-  });
+    update();
+    if (startTime === null) markInvalid(true);
+  };
+  document.querySelectorAll('.quick-add-time-field').forEach(setupTimeField);
 
   // Dashboard Quick-Add Form Toggle
   const resetQuickAddForm = (form) => {
@@ -701,8 +708,26 @@ document.addEventListener('DOMContentLoaded', () => {
       if (radio) radio.checked = true;
     };
 
+    // Task times use the same time field as the dashboard forms (setupTimeField):
+    // the time picker on Apple devices, otherwise a typed time checked on blur.
+    // Times are checked again before a copy or a save.
+    const checkRowTime = (tr) => tr.querySelector('.quick-add-time-field').checkTime();
+    const showInvalidTime = (tr) => {
+      const field = tr.querySelector('.quick-add-time-field');
+      showToast(field.dataset.invalidMsg || 'Invalid time');
+      const input = field.querySelector('.input-time');
+      input.focus();
+      input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    };
+
     // Helper to bind events to a task row (works for initial and dynamically added rows)
     const bindRowEvents = (tr) => {
+      // Rows on the page were set up with the dashboard's fields; added rows now
+      const timeField = tr.querySelector('.quick-add-time-field');
+      if (!timeField.checkTime) setupTimeField(timeField);
+      const clearTimeBtn = tr.querySelector('.btn-clear-time');
+      if (clearTimeBtn) clearTimeBtn.addEventListener('click', markDirty);
+
       colorGroup += 1;
       tr.querySelectorAll('.input-color input').forEach(radio => {
         radio.name = `template-color-${colorGroup}`;
@@ -738,8 +763,6 @@ document.addEventListener('DOMContentLoaded', () => {
       const copyBtn = tr.querySelector('.btn-copy-task');
       if (copyBtn) {
         copyBtn.addEventListener('click', () => {
-          const tbody = tr.parentNode;
-          const time = tr.querySelector('.input-time').value.trim();
           const title = tr.querySelector('.input-title').value.trim();
           const color = getRowColor(tr);
 
@@ -747,12 +770,18 @@ document.addEventListener('DOMContentLoaded', () => {
             return; // Don't copy blank tasks
           }
 
+          const time = checkRowTime(tr);
+          if (time === null) {
+            showInvalidTime(tr);
+            return;
+          }
+
           currentTaskToCopy = { time, title, color };
 
           // Update modal description
           const copyModalTaskDesc = document.getElementById('copy-modal-task-desc');
           if (copyModalTaskDesc) {
-            copyModalTaskDesc.textContent = `${time} - ${title}`;
+            copyModalTaskDesc.textContent = time ? `${time} - ${title}` : title;
           }
 
           // Reset modal checkboxes
@@ -978,6 +1007,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const saveTemplateFormBtn = document.getElementById('btn-save-template-form');
     if (saveTemplateFormBtn) {
       saveTemplateFormBtn.addEventListener('click', async () => {
+        // Rows without a title aren't saved, so only their times don't matter
+        let firstInvalid = null;
+        document.querySelectorAll('.task-row').forEach(row => {
+          if (!row.querySelector('.input-title').value.trim()) return;
+          if (checkRowTime(row) === null && !firstInvalid) firstInvalid = row;
+        });
+        if (firstInvalid) {
+          showInvalidTime(firstInvalid);
+          return;
+        }
         const weekPlan = gatherWeekPlan();
         try {
           const response = await fetch('/api/save-template', {

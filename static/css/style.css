@@ -853,7 +853,8 @@ body.is-tablet .swipe-day-track {
 
 /* Native time input (Apple devices) */
 .quick-add-task-form input[type="time"],
-.task-edit-form input[type="time"] {
+.task-edit-form input[type="time"],
+.edit-tasks-table input[type="time"] {
   min-height: 36px;
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--border);
@@ -867,7 +868,8 @@ body.is-tablet .swipe-day-track {
 }
 
 .quick-add-task-form input[type="time"]:focus,
-.task-edit-form input[type="time"]:focus {
+.task-edit-form input[type="time"]:focus,
+.edit-tasks-table input[type="time"]:focus {
   outline: none;
   border-color: var(--primary);
 }
@@ -1055,7 +1057,8 @@ body.is-tablet .swipe-day-track {
   margin-bottom: 0.5rem;
 }
 
-.edit-tasks-table col.col-time { width: 6rem; }
+/* Room for a time and the red cross that clears it */
+.edit-tasks-table col.col-time { width: 9rem; }
 /* Room for the six color swatches on one line (as on the dashboard) */
 .edit-tasks-table col.col-color { width: 12.5rem; }
 
@@ -1145,7 +1148,7 @@ select.input-color:focus {
 
   .edit-tasks-table tr.task-row {
     display: grid;
-    grid-template-columns: 4.5rem 1fr auto;
+    grid-template-columns: 8.5rem 1fr auto;
     gap: 0.25rem;
     padding: 0.375rem 0;
     border-bottom: 1px solid var(--border);
@@ -1381,7 +1384,8 @@ body.touch-friendly {
 }
 
 .touch-friendly .quick-add-task-form input[type="time"],
-.touch-friendly .task-edit-form input[type="time"] {
+.touch-friendly .task-edit-form input[type="time"],
+.touch-friendly .edit-tasks-table input[type="time"] {
   min-height: 44px;
 }
 

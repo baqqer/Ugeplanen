@@ -1229,7 +1229,7 @@ func TestNormalizeTemplateTimes(t *testing.T) {
 	}
 }
 
-func TestTemplateEditorInvalidTimeMessage(t *testing.T) {
+func TestTemplateEditorTimeField(t *testing.T) {
 	funcMap := template.FuncMap{
 		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
 		"getDayIndex": func(key string) int { return getDayIndex(key) },
@@ -1244,8 +1244,14 @@ func TestTemplateEditorInvalidTimeMessage(t *testing.T) {
 	if err := tmpl.Execute(&buf, data); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if want := `data-invalid-msg="Invalid time. Type e.g. 8:30 or 17:00."`; !strings.Contains(buf.String(), want) {
-		t.Errorf("template editor is missing %q", want)
+	for _, want := range []string{
+		`<div class="quick-add-time-field" data-invalid-msg="Invalid time. Type e.g. 8:30 or 17:00.">`,
+		`<th>Time (optional)</th>`,
+		`aria-label="Remove time"`,
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("template editor is missing %q", want)
+		}
 	}
 }
 

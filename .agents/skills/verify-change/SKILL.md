@@ -25,4 +25,4 @@ Run from the repository root.
 7. **Docker** (only if `Dockerfile`, file paths or persistence changed): `docker build -t ugeplanen .`
 8. **Known issues**: add any problem you found but didn't fix to the Known Issues / TODO list in `README.md`. Remove entries your change fixed.
 9. **Attribution**: commit messages and PR text contain no AI or LLM attribution (see `no-ai-attribution`).
-10. **Docs**: update `README.md` (features, schema) and `AGENTS.md` (routes, conventions) if behavior changed.
+10. **Docs**: update `README.md` (features), `docs/plan-json.md` (schema) and `AGENTS.md` (routes, conventions) if behavior changed.

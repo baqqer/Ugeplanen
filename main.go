@@ -108,17 +108,15 @@ func (wp WeekPlan) Days() []DayWithKey {
 
 // Settings stores user configuration like language and layouts.
 type Settings struct {
-	Language          string `json:"language"`            // "da" or "en"
-	DesktopLayout     string `json:"desktop_layout"`      // "horizontal" or "vertical"
-	MobileLayout      string `json:"mobile_layout"`       // "horizontal" or "vertical"; unused since phones and tablets got the swipe view, kept so old files round-trip
-	ShowPassedDays    bool   `json:"show_passed_days"`    // true or false
-	HighlightToday    bool   `json:"highlight_today"`     // true or false
-	ShowDates         bool   `json:"show_dates"`          // true or false
-	ShowWeekNumber    bool   `json:"show_week_number"`    // true or false
-	TouchFriendlyMode bool   `json:"touch_friendly_mode"` // true or false (larger touch targets)
-	RowTapToggle      bool   `json:"row_tap_toggle"`      // true or false (tap entire task row to toggle done)
-	AutoResetWeek     bool   `json:"auto_reset_week"`     // true or false (automatically reset week plan when new week starts)
-	DaysShown         int    `json:"days_shown"`          // 0 = this week and next week; 1-7 = that many days starting today
+	Language       string `json:"language"`         // "da" or "en"
+	DesktopLayout  string `json:"desktop_layout"`   // "horizontal" or "vertical"
+	MobileLayout   string `json:"mobile_layout"`    // "horizontal" or "vertical"; unused since phones and tablets got the swipe view, kept so old files round-trip
+	ShowPassedDays bool   `json:"show_passed_days"` // true or false
+	HighlightToday bool   `json:"highlight_today"`  // true or false
+	ShowDates      bool   `json:"show_dates"`       // true or false
+	ShowWeekNumber bool   `json:"show_week_number"` // true or false
+	AutoResetWeek  bool   `json:"auto_reset_week"`  // true or false (automatically reset week plan when new week starts)
+	DaysShown      int    `json:"days_shown"`       // 0 = this week and next week; 1-7 = that many days starting today
 	// CompletionWidgets lists the completion widgets shown at the top of the
 	// dashboard: "all" and/or any of taskColors. Empty shows none.
 	CompletionWidgets   []string `json:"completion_widgets"`
@@ -230,8 +228,6 @@ var translations = map[string]map[string]string{
 		"highlight_today_label":      "Fremhæv nuværende ugedag",
 		"show_dates_label":           "Vis datoer på ugedage",
 		"show_week_number_label":     "Vis ugenummer på dashboard",
-		"touch_friendly_mode_label":  "Touchvenlig tilstand (Større knapper & felter)",
-		"row_tap_toggle_label":       "Tryk på hele opgaven for at markere afsluttet",
 		"auto_reset_week_label":      "Nulstil automatisk opgaver når en ny uge starter",
 		"week":                       "Uge",
 		"manage_templates":           "Rediger skabelon",
@@ -331,8 +327,6 @@ var translations = map[string]map[string]string{
 		"highlight_today_label":      "Highlight current weekday",
 		"show_dates_label":           "Show dates on weekdays",
 		"show_week_number_label":     "Show week number on dashboard",
-		"touch_friendly_mode_label":  "Touch Friendly Mode (Larger buttons & targets for mobile)",
-		"row_tap_toggle_label":       "Tap entire task row to toggle done status",
 		"auto_reset_week_label":      "Automatically reset week plan tasks when a new week starts",
 		"week":                       "Week",
 		"manage_templates":           "Edit Template",
@@ -393,8 +387,6 @@ func loadPlan() error {
 					HighlightToday:      true,
 					ShowDates:           true,
 					ShowWeekNumber:      true,
-					TouchFriendlyMode:   false,
-					RowTapToggle:        false,
 					AutoResetWeek:       false,
 					CompletionWidgets:   []string{},
 					WidgetsIncludeAdHoc: true,

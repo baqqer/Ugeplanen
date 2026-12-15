@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"log"
@@ -171,132 +172,76 @@ func TestTemplates(t *testing.T) {
 	}
 }
 
-func TestMobileTouchSettings(t *testing.T) {
-	// Verify that TouchFriendlyMode and RowTapToggle exist on Settings struct
-	s := Settings{
-		TouchFriendlyMode: true,
-		RowTapToggle:      true,
-	}
-	if !s.TouchFriendlyMode || !s.RowTapToggle {
-		t.Error("Settings struct fields TouchFriendlyMode and RowTapToggle not functioning as expected")
-	}
-
-	// Verify settings.html can render them
+func TestTouchSettingsRemoved(t *testing.T) {
+	// Tap-to-complete and the larger touch targets are always on, so the settings
+	// page has no toggles for them and the dashboard needs no body classes.
 	funcMap := template.FuncMap{
-		"getDayName": func(day Day, lang string) string {
-			return day.GetName(lang)
-		},
-		"getDayIndex": func(key string) int {
-			return 0
-		},
-		"getDayDate": func(key string, lang string, offsetDays int) string {
-			return "Jun 29"
-		},
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": func(key string) int { return 0 },
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "Jun 29" },
 	}
-
 	data := TemplateData{
 		Language: "da",
 		Trans:    translations["da"],
 		State: AppState{
-			Settings: Settings{
-				Language:          "da",
-				TouchFriendlyMode: true,
-				RowTapToggle:      true,
-			},
-		},
-	}
-
-	tmplSettings, err := parsePage("settings.html", funcMap)
-	if err != nil {
-		t.Fatalf("Failed to parse settings.html: %v", err)
-	}
-
-	var buf bytes.Buffer
-	if err := tmplSettings.Execute(&buf, data); err != nil {
-		t.Errorf("Failed to execute settings.html: %v", err)
-	}
-
-	html := buf.String()
-	// Check if our touch settings checkboxes are rendered
-	if !strings.Contains(html, "settings-touch-friendly-mode") {
-		t.Error("Expected settings HTML to render touch-friendly-mode checkbox")
-	}
-	if !strings.Contains(html, "settings-row-tap-toggle") {
-		t.Error("Expected settings HTML to render row-tap-toggle checkbox")
-	}
-}
-
-func TestTouchFriendlyModeRadioRemoval(t *testing.T) {
-	// 1. Verify dashboard renders touch-friendly class on body when TouchFriendlyMode is enabled
-	funcMap := template.FuncMap{
-		"getDayName": func(day Day, lang string) string {
-			return day.GetName(lang)
-		},
-		"getDayIndex": func(key string) int {
-			return 0
-		},
-		"getDayDate": func(key string, lang string, offsetDays int) string {
-			return "Jun 29"
-		},
-	}
-
-	data := TemplateData{
-		Language: "da",
-		Trans:    translations["da"],
-		State: AppState{
-			Settings: Settings{
-				Language:          "da",
-				TouchFriendlyMode: true,
-				RowTapToggle:      false,
-			},
+			Settings: Settings{Language: "da"},
 			WeekPlan: WeekPlan{
-				Monday: Day{
-					DayNameDa: "Mandag",
-					DayNameEn: "Monday",
-					Tasks: []Task{
-						{ID: "t1", Title: "Task 1", Done: false},
-					},
-				},
+				Monday: Day{DayNameDa: "Mandag", DayNameEn: "Monday", Tasks: []Task{{ID: "t1", Title: "Task 1"}}},
 			},
 		},
 	}
-
-	tmplDash, err := parsePage("dashboard.html", funcMap)
-	if err != nil {
-		t.Fatalf("Failed to parse dashboard.html: %v", err)
+	for _, page := range []string{"settings.html", "dashboard.html", "manage_templates.html"} {
+		tmpl, err := parsePage(page, funcMap)
+		if err != nil {
+			t.Fatalf("Failed to parse %s: %v", page, err)
+		}
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, data); err != nil {
+			t.Fatalf("Failed to execute %s: %v", page, err)
+		}
+		html := buf.String()
+		for _, gone := range []string{"settings-touch-friendly-mode", "settings-row-tap-toggle", "touch-friendly", "row-tap-toggle"} {
+			if strings.Contains(html, gone) {
+				t.Errorf("%s still contains %q", page, gone)
+			}
+		}
 	}
 
-	var buf bytes.Buffer
-	if err := tmplDash.Execute(&buf, data); err != nil {
-		t.Errorf("Failed to execute dashboard.html: %v", err)
+	// Old plan.json files with the removed keys still load, and the keys are
+	// dropped on the next save.
+	var s Settings
+	if err := json.Unmarshal([]byte(`{"language":"en","touch_friendly_mode":true,"row_tap_toggle":true}`), &s); err != nil {
+		t.Fatalf("Failed to decode settings with removed keys: %v", err)
+	}
+	out, _ := json.Marshal(s)
+	if strings.Contains(string(out), "touch_friendly_mode") || strings.Contains(string(out), "row_tap_toggle") {
+		t.Errorf("removed keys are written back: %s", out)
 	}
 
-	dashHTML := buf.String()
-	if !strings.Contains(dashHTML, "class=\"touch-friendly") {
-		t.Errorf("Expected dashboard body to contain touch-friendly class when TouchFriendlyMode is enabled")
-	}
-
-	// 2. Verify static CSS hides .checkbox-container on task items in touch-friendly mode
-	cssBytes, err := os.ReadFile("static/css/style.css")
-	if err != nil {
-		t.Fatalf("Failed to read static/css/style.css: %v", err)
-	}
-	cssStr := string(cssBytes)
-	if !strings.Contains(cssStr, ".touch-friendly .task-item .checkbox-container") || !strings.Contains(cssStr, "display: none;") {
-		t.Errorf("Expected static/css/style.css to hide task checkbox-container in touch-friendly mode")
-	}
-
-	// 3. Verify static JS handles touch-friendly mode in taskItem click listener
+	// The row tap handler runs unconditionally and still ignores taps on the checkbox.
 	jsBytes, err := os.ReadFile("static/js/app.js")
 	if err != nil {
 		t.Fatalf("Failed to read static/js/app.js: %v", err)
 	}
-	jsStr := string(jsBytes)
-	if !strings.Contains(jsStr, "touch-friendly") {
-		t.Errorf("Expected static/js/app.js to support touch-friendly mode in task item click handler")
+	js := string(jsBytes)
+	if strings.Contains(js, "touch-friendly") || strings.Contains(js, "row-tap-toggle") {
+		t.Error("static/js/app.js still checks for the removed touch body classes")
 	}
-	if !strings.Contains(jsStr, "e.target.closest('.checkbox-container')") {
-		t.Errorf("Expected static/js/app.js to ignore clicks originating directly from .checkbox-container")
+	if !strings.Contains(js, "e.target.closest('.checkbox-container')") {
+		t.Error("expected static/js/app.js to ignore clicks originating directly from .checkbox-container")
+	}
+
+	// CSS: tablets and phones get the larger targets; task checkboxes stay visible.
+	cssBytes, err := os.ReadFile("static/css/style.css")
+	if err != nil {
+		t.Fatalf("Failed to read static/css/style.css: %v", err)
+	}
+	css := string(cssBytes)
+	if strings.Contains(css, ".touch-friendly") || strings.Contains(css, ".row-tap-toggle") {
+		t.Error("static/css/style.css still styles the removed touch body classes")
+	}
+	if !strings.Contains(css, ".is-tablet .btn,\n.is-mobile .btn {") {
+		t.Error("expected larger buttons on tablets and phones")
 	}
 }
 

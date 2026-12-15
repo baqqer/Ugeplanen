@@ -28,7 +28,7 @@ Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait
 
 * **Phones and tablets** show today first, with as many days side by side as fit the screen, at most 5 (an iPad shows 5 in landscape and 4 in portrait, a phone in portrait shows 1). If a task title would then not show nicely (more than 4 lines, or a word too wide for its column), one day fewer is shown, and again until every title fits. The rest of the next 7 days are a swipe away. A row of day tabs at the top (**I dag** / **Today**, then short day names with the day of the month) highlights the days on screen; tap a tab to bring that day into view. A reload, such as after adding a task, stays where you were; opening the page again starts on today.
 * **Desktop browsers** show the whole week in one row of seven columns (or as a list, with the desktop layout setting). Narrow columns switch to short day names ("Man", "Tir") and put the task title on its own line.
-* **Touch options** in the settings: *Touch-friendly mode* enlarges buttons and inputs and hides the task checkboxes, and *Row-tap toggle* ticks a task off when you tap anywhere on its box.
+* **Made for touch**: tap anywhere on a task to tick it off (or tap it again to undo). On tablets and phones buttons and inputs are larger so they are easy to hit with a finger.
 
 ### Template and weeks
 
@@ -63,7 +63,7 @@ ugeplanen/
 │   ├── manage_templates.html # Master template editor
 │   └── footer.html          # Shared page footer (copyright, version linked to GitHub)
 ├── static/
-│   ├── css/style.css        # All styling (light/dark, tablet, phone, touch modes)
+│   ├── css/style.css        # All styling (light/dark, tablet, phone)
 │   └── js/app.js            # Device detection, swipe view, quick-add, edit mode, settings and template editor
 ├── Dockerfile               # Multi-arch container image
 ├── .github/workflows/       # CI, dev image on main, releases on version tags
@@ -215,8 +215,6 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
     "highlight_today": true,
     "show_dates": true,
     "show_week_number": true,
-    "touch_friendly_mode": false,
-    "row_tap_toggle": false,
     "auto_reset_week": false,
     "days_shown": 0,
     "completion_widgets": ["all", "red", "green"],

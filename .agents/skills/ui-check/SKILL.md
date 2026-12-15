@@ -1,6 +1,6 @@
 ---
 name: ui-check
-description: Check Ugeplanen UI changes in a real headless browser. Screenshots every page on tablets (the primary target), a phone and desktop, in both languages, in light and dark mode and in touch mode, then clicks through the main actions and checks that plan.json was updated. Use after changing templates/, static/css/style.css, static/js/app.js or anything that affects rendered pages.
+description: Check Ugeplanen UI changes in a real headless browser. Screenshots every page on tablets (the primary target), a phone and desktop, in both languages, in light and dark mode and with the optional dashboard widgets on, then clicks through the main actions and checks that plan.json was updated. Use after changing templates/, static/css/style.css, static/js/app.js or anything that affects rendered pages.
 ---
 
 # UI check
@@ -33,7 +33,7 @@ The script:
 
 ## What it checks automatically
 
-For each page (`/`, `/settings`, `/templates`) × language (`da`, `en`) × device × color scheme (light, dark) × mode (default, touch-friendly with row tap, and `days3`: the dashboard set to 3 days from today). Devices, in priority order:
+For each page (`/`, `/settings`, `/templates`) × language (`da`, `en`) × device × color scheme (light, dark) × mode (default, `widgets`: every completion widget and the motivational message on, and `days3`: the dashboard set to 3 days from today). Devices, in priority order:
 
 | Name | Device | Size |
 |---|---|---|
@@ -49,7 +49,7 @@ Checks:
 - the page returns 200, with no console errors, uncaught JS errors, failed requests or 4xx/5xx responses
 - `<html lang>` matches the selected language
 - on phones: `body.is-mobile` is set and the header `.controls` stay in one row next to the title (`flex-direction: row`)
-- on tablets and phones in touch-friendly mode: no tap target (buttons, links, inputs, selects, checkbox labels) is smaller than 40px
+- on tablets and phones: no tap target (buttons, links, inputs, selects, checkbox labels) is smaller than 40px
 - on tablets: `body.is-tablet` is set, `body.is-mobile` is not, and the header `.controls` stay in a row; on desktop neither class is set
 - the report's **Notes** section records which device class each device got
 - no horizontal scrolling; if there is any, the element that sticks out is named
@@ -62,7 +62,7 @@ Interactions on the week grid, which only desktop browsers show (phones and tabl
 - with the day's edit button: edit that task on next week's Tuesday (tapping doesn't tick it; the template and this week stay the same), then delete it
 - with an Apple user agent, the time field is the native time picker, shows the "Tid (valgfri)" hint, and the red cross clears a set time
 - quick-add an ad-hoc task in red (checks the color is saved and shown), then delete it (the confirm dialog is accepted)
-- in touch mode, tap a task row to toggle it
+- tap a task row (not its checkbox) to toggle it
 - change a setting on `/settings` and save; other settings must stay unchanged
 - save the template editor without changes; the template contents must be unchanged
 - in the template editor, change a task's color with the swatches and add a row with its own color; both are saved
@@ -75,7 +75,7 @@ The script can't judge appearance. **Open the screenshots for the pages your cha
 - text is readable, with enough contrast in dark mode and nothing cut off or overlapping
 - inputs are wide enough to read on phones
 - all visible text is in the page's language (hardcoded English or Danish strings aren't detected automatically)
-- touch targets look large enough in touch-friendly mode
+- touch targets look large enough on tablets and phones
 - on tablets: the layout uses the space well in both orientations (e.g. the week reads as a week, not a phone layout stretched out)
 - completing a task looks clear and rewarding: Ugeplanen is a day scheduler for small tasks, not a calendar
 - the change looks the way it was intended to

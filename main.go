@@ -602,6 +602,12 @@ func loadPlan() error {
 		currentState.NextWeekPlan = cloneWeekPlanFromTemplate(currentState.TemplatePlan)
 	}
 
+	// Times saved by older versions could be stored as typed ("0645"). Store
+	// them as HH:MM like every new time, before linking copies by time.
+	normalizeStoredTimes(&currentState.TemplatePlan)
+	normalizeStoredTimes(&currentState.WeekPlan)
+	normalizeStoredTimes(&currentState.NextWeekPlan)
+
 	// Link template-task copies saved before TemplateID existed, so the next
 	// template save keeps their done marks and dashboard edits.
 	linkTemplateCopies(&currentState.WeekPlan, currentState.TemplatePlan)
@@ -862,6 +868,25 @@ func normalizeTemplateTimes(tpl *WeekPlan) bool {
 		}
 	}
 	return true
+}
+
+// normalizeStoredTimes rewrites every valid task time in a loaded week as
+// HH:MM (see normalizeTime) and re-sorts the days it changed. A time that
+// isn't a real time is left as it is, so nothing the user typed is lost.
+func normalizeStoredTimes(week *WeekPlan) {
+	for _, d := range week.Days() {
+		day := week.DayByKey(d.Key)
+		changed := false
+		for i := range day.Tasks {
+			if t, ok := normalizeTime(day.Tasks[i].Time); ok && t != day.Tasks[i].Time {
+				day.Tasks[i].Time = t
+				changed = true
+			}
+		}
+		if changed {
+			sortTasks(day.Tasks)
+		}
+	}
 }
 
 func ensureTemplateIDs(tpl *WeekPlan) {

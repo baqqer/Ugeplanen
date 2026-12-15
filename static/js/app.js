@@ -51,6 +51,18 @@ document.addEventListener('DOMContentLoaded', () => {
   // it doesn't (the title or message would be cut off, the message would be
   // narrower than 9rem, or the row overflows), the header gets .is-wrapped and
   // they move to a row of their own below.
+  // Phone and tablet browsers fire resize while the page scrolls, as their toolbars
+  // slide in and out. These layouts depend on the width only, so they are redone
+  // only when it changes: measuring mid-scroll relaid the page under the finger.
+  const onWidthChange = (fn) => {
+    let width = window.innerWidth;
+    window.addEventListener('resize', () => {
+      if (window.innerWidth === width) return;
+      width = window.innerWidth;
+      fn();
+    });
+  };
+
   const headerStatus = document.querySelector('header .header-status');
   const fitHeader = () => {
     if (!headerStatus) return;
@@ -58,13 +70,21 @@ document.addEventListener('DOMContentLoaded', () => {
     header.classList.remove('is-wrapped');
     const title = header.querySelector('.header-title-text');
     const msg = headerStatus.querySelector('.motivation');
-    const tooTight = header.scrollWidth > header.clientWidth + 1 ||
+    // The circles never shrink on the header row, so with too little room they
+    // stick out of .header-status (over the title) instead of making it scroll.
+    const statusBox = headerStatus.getBoundingClientRect();
+    const sticksOut = [...headerStatus.children].some(el => {
+      const box = el.getBoundingClientRect();
+      return box.left < statusBox.left - 1 || box.right > statusBox.right + 1;
+    });
+    const tooTight = sticksOut || header.scrollWidth > header.clientWidth + 1 ||
       (title && title.scrollWidth > title.clientWidth + 1) ||
       (msg && (msg.clientWidth < 144 || msg.scrollHeight > msg.clientHeight + 1));
     header.classList.toggle('is-wrapped', !!tooTight);
   };
   fitHeader();
-  window.addEventListener('resize', fitHeader);
+  onWidthChange(fitHeader);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
 
   // Motivational message: cycles to the next one every 15 minutes while the
   // page stays open. The messages come in a shuffled order, and every one is
@@ -196,23 +216,47 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Tapping anywhere on a task row toggles it
+  // A finger that starts on a task and then scrolls the page (or the swipe track)
+  // must not tick the task. Browsers still send a click when the finger moved only
+  // a few pixels, and the start of a quick flick is often that short, so a click
+  // only counts as a tap when the pointer stayed within TAP_SLOP pixels and nothing
+  // scrolled since it went down.
+  const TAP_SLOP = 10;
+  let press = null;
+  document.addEventListener('pointerdown', (e) => {
+    press = { x: e.clientX, y: e.clientY, moved: false };
+  }, { capture: true, passive: true });
+  document.addEventListener('pointermove', (e) => {
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP) press.moved = true;
+  }, { capture: true, passive: true });
+  document.addEventListener('pointercancel', () => {
+    if (press) press.moved = true;
+  }, { capture: true, passive: true });
+  // Capture on document also sees the swipe track's own (non-bubbling) scroll events.
+  document.addEventListener('scroll', () => {
+    if (press) press.moved = true;
+  }, { capture: true, passive: true });
+  // Keyboard clicks (Enter/Space) come with no pointer press and always count.
+  const wasTap = (e) => e.detail === 0 || !press || !press.moved;
+
+  // Tapping anywhere on a task row toggles it, the checkbox included. The row does
+  // the toggle itself and stops the label from passing the click on to its hidden
+  // checkbox, so the checkbox never takes focus (a focused control makes the
+  // browser scroll it into view) and a scroll that ends as a click is ignored.
   const taskItems = document.querySelectorAll('.task-item');
   taskItems.forEach(taskItem => {
     taskItem.addEventListener('click', (e) => {
-      // Ignore clicks on checkbox container itself or any interactive elements (buttons, links, inputs)
-      if (e.target.closest('.checkbox-container') || e.target.closest('.task-checkbox') || e.target.closest('button') || e.target.closest('a') || e.target.closest('input') || e.target.closest('select')) {
-        return;
-      }
       const checkbox = taskItem.querySelector('.task-checkbox');
-      if (checkbox) {
-        checkbox.checked = !checkbox.checked;
-        checkbox.dispatchEvent(new Event('change'));
-      }
+      // A click on the checkbox itself (e.g. Space while it has keyboard focus) toggles natively.
+      if (!checkbox || e.target === checkbox) return;
+      // Leave buttons, links and form fields inside the row alone.
+      if (e.target.closest('button, a, select, textarea, input')) return;
+      e.preventDefault();
+      if (!wasTap(e)) return;
+      checkbox.checked = !checkbox.checked;
+      checkbox.dispatchEvent(new Event('change'));
     });
   });
-
-
 
   // Swipe view (phones and tablets): CSS decides how many days fit side by side
   // (at most 5) and scroll snap does the paging. The tabs of the days on screen are
@@ -291,7 +335,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     track.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', () => {
+    onWidthChange(() => {
       fitDays();
       update();
     });
@@ -554,7 +598,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!li) return;
       e.preventDefault();
       e.stopPropagation();
-      openTaskEditor(card, li);
+      if (wasTap(e)) openTaskEditor(card, li);
     }, true);
   });
 

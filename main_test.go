@@ -223,7 +223,8 @@ func TestTouchSettingsRemoved(t *testing.T) {
 		t.Errorf("removed keys are written back: %s", out)
 	}
 
-	// The row tap handler runs unconditionally and still ignores taps on the checkbox.
+	// The row tap handler runs unconditionally, toggles taps on the checkbox's label
+	// itself, and ignores clicks that ended a scroll.
 	jsBytes, err := os.ReadFile("static/js/app.js")
 	if err != nil {
 		t.Fatalf("Failed to read static/js/app.js: %v", err)
@@ -232,8 +233,10 @@ func TestTouchSettingsRemoved(t *testing.T) {
 	if strings.Contains(js, "touch-friendly") || strings.Contains(js, "row-tap-toggle") {
 		t.Error("static/js/app.js still checks for the removed touch body classes")
 	}
-	if !strings.Contains(js, "e.target.closest('.checkbox-container')") {
-		t.Error("expected static/js/app.js to ignore clicks originating directly from .checkbox-container")
+	for _, want := range []string{"if (!checkbox || e.target === checkbox) return;", "if (!wasTap(e)) return;", "const TAP_SLOP = 10;", "onWidthChange(fitHeader);"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("expected static/js/app.js to contain %q", want)
+		}
 	}
 
 	// CSS: tablets and phones get the larger targets; task checkboxes stay visible.
@@ -1743,5 +1746,48 @@ func TestAddQuickTaskDatesAdHoc(t *testing.T) {
 	}
 	if task, _ := addQuickTask("monday", "", "Read", "default", "current", true); task.Date != "" {
 		t.Errorf("recurring tasks get no date, got %q", task.Date)
+	}
+}
+
+func TestLoadNormalizesStoredTimes(t *testing.T) {
+	testPath := filepath.Join(t.TempDir(), "plan.json")
+	content := `{
+		"settings": {"language": "da"},
+		"week_plan": {"tuesday": {"tasks": [
+			{"id": "a", "title": "Hjl", "time": "06:26"},
+			{"id": "b", "title": "Børste tænder", "time": "0645"},
+			{"id": "c", "title": "Morgen", "time": "5"},
+			{"id": "d", "title": "Odd", "time": "nu"}
+		]}},
+		"template_plan": {"tuesday": {"tasks": [
+			{"id": "t1", "title": "Børste tænder", "time": "0645"}
+		]}}
+	}`
+	if err := os.WriteFile(testPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	oldPath := planPath
+	planPath = testPath
+	defer func() { planPath = oldPath }()
+
+	if err := loadPlan(); err != nil {
+		t.Fatalf("loadPlan: %v", err)
+	}
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+
+	var got []string
+	for _, task := range currentState.WeekPlan.Tuesday.Tasks {
+		got = append(got, task.ID+"="+task.Time)
+	}
+	want := []string{"c=05:00", "a=06:26", "b=06:45", "d=nu"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("week times = %v, want %v", got, want)
+	}
+	if tpl := currentState.TemplatePlan.Tuesday.Tasks[0].Time; tpl != "06:45" {
+		t.Errorf("template time = %q, want 06:45", tpl)
+	}
+	if id := currentState.WeekPlan.Tuesday.Tasks[2].TemplateID; id != "t1" {
+		t.Errorf("week copy linked to %q, want t1", id)
 	}
 }

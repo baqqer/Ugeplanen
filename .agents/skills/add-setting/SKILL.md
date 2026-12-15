@@ -20,7 +20,7 @@ A setting touches the Go struct, the JSON file, the settings page, the client JS
    - Add the element id to the dirty-tracking id list.
    - Read its value and add `<json_tag>: value` to `payload`. `/api/save` replaces the whole `Settings` object, so any field left out of the payload is reset.
 6. **Translations** (`translations` in `main.go`): add the label and help text keys to both `da` and `en`.
-7. **Apply it**: use the setting in templates (`.State.Settings.<Field>`), for example as a `<body>` class, and style it in `static/css/style.css`. If it changes server logic (as `AutoResetWeek` does), apply it in Go. Ugeplanen is optimized for tablets and must work well on phones: the settings control and any layout it changes must be easy to use with touch on a tablet (at least 40px tap targets on tablets and phones). If the setting affects layout, add it to the settings varied in `ui-check`'s `runMatrix`.
+7. **Apply it**: use the setting in templates (`.State.Settings.<Field>`), for example as a `<body>` class, and style it in `static/css/style.css`. If it changes server logic, apply it in Go. Ugeplanen is optimized for tablets and must work well on phones: the settings control and any layout it changes must be easy to use with touch on a tablet (at least 40px tap targets on tablets and phones). If the setting affects layout, add it to the settings varied in `ui-check`'s `runMatrix`.
 8. **Tests** (`main_test.go`): extend `TestSettingsMigration`, or add a test that loads a `plan.json` *without* the new key and checks the default. Add a template render test if the setting changes markup.
 9. **Docs**: add the key to the `settings` block of the Data Schema in `README.md`, and to Features if it is user-facing.
 10. Run the `verify-change` skill.

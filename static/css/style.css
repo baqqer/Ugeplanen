@@ -1262,11 +1262,6 @@ select.input-color:focus {
   top: 50%;
   transform: translateY(-50%);
 }
-
-/* A hint under one checkbox, lined up with the checkbox's text */
-.settings-check-hint {
-  padding-left: 2rem;
-}
 /* Toast Notification */
 .toast {
   position: fixed;
@@ -1478,11 +1473,6 @@ body.is-mobile {
 .is-tablet .settings-checks .checkbox-container,
 .is-mobile .settings-checks .checkbox-container {
   min-height: 48px;
-  padding-left: 2.5rem;
-}
-
-.is-tablet .settings-check-hint,
-.is-mobile .settings-check-hint {
   padding-left: 2.5rem;
 }
 

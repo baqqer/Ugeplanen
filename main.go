@@ -116,7 +116,6 @@ type Settings struct {
 	HighlightToday bool   `json:"highlight_today"`  // true or false
 	ShowDates      bool   `json:"show_dates"`       // true or false
 	ShowWeekNumber bool   `json:"show_week_number"` // true or false
-	AutoResetWeek  bool   `json:"auto_reset_week"`  // true or false (automatically reset week plan when new week starts)
 	DaysShown      int    `json:"days_shown"`       // 0 = this week and next week; 1-7 = that many days starting today
 	// CompletionWidgets lists the completion widgets shown at the top of the
 	// dashboard: "all" and/or any of taskColors. Empty shows none.
@@ -232,8 +231,6 @@ var translations = map[string]map[string]string{
 		"highlight_today_label":      "Fremhæv nuværende ugedag",
 		"show_dates_label":           "Vis datoer på ugedage",
 		"show_week_number_label":     "Vis ugenummer på dashboard",
-		"auto_reset_week_label":      "Nulstil automatisk opgaver når en ny uge starter",
-		"auto_reset_week_hint":       "Når en ny uge starter, bygges den forfra ud fra skabelonen, og ingen opgaver er udført. Opgaver, du har udført eller ændret i næste uge på forhånd, nulstilles, men engangsopgaver bliver. Slået fra fortsætter næste uge, som du har efterladt den.",
 		"week":                       "Uge",
 		"manage_templates":           "Rediger skabelon",
 		"save_template":              "Gem skabelon",
@@ -332,8 +329,6 @@ var translations = map[string]map[string]string{
 		"highlight_today_label":      "Highlight current weekday",
 		"show_dates_label":           "Show dates on weekdays",
 		"show_week_number_label":     "Show week number on dashboard",
-		"auto_reset_week_label":      "Automatically reset week plan tasks when a new week starts",
-		"auto_reset_week_hint":       "When a new week starts, it is built fresh from the template with no tasks completed. Tasks you completed or changed in next week ahead of time are reset, but one-off tasks stay. When off, next week carries on as you left it.",
 		"week":                       "Week",
 		"manage_templates":           "Edit Template",
 		"save_template":              "Save Template",
@@ -393,7 +388,6 @@ func loadPlan() error {
 					HighlightToday:      true,
 					ShowDates:           true,
 					ShowWeekNumber:      true,
-					AutoResetWeek:       false,
 					CompletionWidgets:   []string{},
 					WidgetsIncludeAdHoc: true,
 					MotivationMode:      "mix",
@@ -830,10 +824,9 @@ func linkTemplateCopies(week *WeekPlan, tpl WeekPlan) {
 }
 
 // startNewWeek moves the plan forward when a new ISO week begins.
-// After exactly one week, next week becomes this week (with its ad-hoc tasks and
-// done marks), or with AutoResetWeek this week is rebuilt from the template and
-// only next week's ad-hoc tasks move along. Next week is then a fresh copy of the
-// template. After more than one week, both planned weeks are in the past, so
+// After exactly one week, next week becomes this week with its ad-hoc tasks and
+// any edits, but every task starts as not done: a done mark never carries into
+// a new week. Next week is then a fresh copy of the template. After more than one week, both planned weeks are in the past, so
 // both weeks are fresh copies of the template and old ad-hoc tasks are dropped.
 // The caller holds stateMu.
 func startNewWeek(oneWeekLater bool) {
@@ -841,22 +834,20 @@ func startNewWeek(oneWeekLater bool) {
 	switch {
 	case !oneWeekLater:
 		currentState.WeekPlan = cloneWeekPlanFromTemplate(tpl)
-	case currentState.Settings.AutoResetWeek:
-		week := cloneWeekPlanFromTemplate(tpl)
-		for _, d := range week.Days() {
-			day := week.DayByKey(d.Key)
-			day.Tasks = append(day.Tasks, adHocTasks(*currentState.NextWeekPlan.DayByKey(d.Key))...)
-			sortTasks(day.Tasks)
-		}
-		currentState.WeekPlan = week
 	default:
 		currentState.WeekPlan = currentState.NextWeekPlan
+		for _, d := range currentState.WeekPlan.Days() {
+			day := currentState.WeekPlan.DayByKey(d.Key)
+			for i := range day.Tasks {
+				day.Tasks[i].Done = false
+			}
+		}
 	}
 	currentState.NextWeekPlan = cloneWeekPlanFromTemplate(tpl)
 }
 
 // checkWeekTransition checks if the calendar week has changed. If so, it updates the saved week number.
-// If the AutoResetWeek setting is enabled, it automatically resets both weeks. Otherwise, it shifts NextWeekPlan into WeekPlan.
+// It shifts NextWeekPlan into WeekPlan, or after more than a week resets both weeks to the template.
 func checkWeekTransition() {
 	_, currentWeek := time.Now().ISOWeek()
 
@@ -877,11 +868,7 @@ func checkWeekTransition() {
 		isOneWeekTransition := (last == currentWeek-1) || (last == 52 && currentWeek == 1) || (last == 53 && currentWeek == 1)
 
 		if isOneWeekTransition {
-			if currentState.Settings.AutoResetWeek {
-				log.Println("AutoResetWeek is enabled. Rebuilding this week from the template with next week's ad-hoc tasks...")
-			} else {
-				log.Println("Shifting NextWeekPlan to WeekPlan and generating new NextWeekPlan from template...")
-			}
+			log.Println("Shifting NextWeekPlan to WeekPlan and generating new NextWeekPlan from template...")
 		} else {
 			log.Printf("Multi-week transition detected (%d -> %d). Resetting both weeks to template...", last, currentWeek)
 		}

@@ -929,7 +929,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'settings-language', 'settings-desktop-layout', 'settings-mobile-layout',
         'settings-show-passed-days', 'settings-highlight-today', 'settings-show-dates', 
         'settings-show-week-number',
-        'settings-auto-reset-week', 'settings-days-shown', 'settings-widgets-include-adhoc',
+        'settings-days-shown', 'settings-widgets-include-adhoc',
         'settings-motivation-enabled', 'settings-motivation-mode', 'settings-motivation-messages'
       ];
       document.querySelectorAll('.settings-widget').forEach(el => el.addEventListener('change', markDirty));
@@ -948,7 +948,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const highlightToday = document.getElementById('settings-highlight-today').checked;
         const showDates = document.getElementById('settings-show-dates').checked;
         const showWeekNumber = document.getElementById('settings-show-week-number').checked;
-        const autoResetWeek = document.getElementById('settings-auto-reset-week').checked;
         const daysShown = parseInt(document.getElementById('settings-days-shown').value, 10) || 0;
 
         const payload = {
@@ -959,7 +958,6 @@ document.addEventListener('DOMContentLoaded', () => {
           highlight_today: highlightToday,
           show_dates: showDates,
           show_week_number: showWeekNumber,
-          auto_reset_week: autoResetWeek,
           days_shown: daysShown,
           completion_widgets: Array.from(document.querySelectorAll('.settings-widget:checked')).map(el => el.value),
           widgets_include_adhoc: document.getElementById('settings-widgets-include-adhoc').checked,

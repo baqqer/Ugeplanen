@@ -398,6 +398,24 @@ body.is-tablet .week-section {
   box-shadow: inset 0 -4px 0 var(--primary);
 }
 
+/* Today's tab is always filled, so it stands out from the other days, on
+   screen or not (it matches today's purple day header). */
+.swipe-day-tab[data-today="true"],
+.swipe-day-tab[data-today="true"].is-active {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.swipe-day-tab[data-today="true"] .swipe-day-tab-date {
+  color: #ffffff;
+}
+
+/* Passed days of this week: a little quieter than the days to come */
+.swipe-day-tab[data-passed="true"]:not(.is-active) {
+  opacity: 0.7;
+}
+
 /* position: relative keeps absolutely positioned bits inside the cards (such as
    .visually-hidden text) clipped by the track instead of widening the page. */
 .swipe-day-track {

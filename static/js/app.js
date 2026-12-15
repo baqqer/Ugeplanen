@@ -273,6 +273,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const desktopSwipe = body.contains('is-desktop') && swipeDays && swipeDays.classList.contains('desktop-swipe');
   if (swipeDays && (body.contains('is-mobile') || body.contains('is-tablet') || desktopSwipe)) {
     const track = swipeDays.querySelector('.swipe-day-track');
+    // This week's passed days (shown before today when that setting is on) are
+    // left out on phones, where up to 14 tabs would be too narrow to tap.
+    if (body.contains('is-mobile')) {
+      swipeDays.querySelectorAll('[data-passed="true"]').forEach((el) => el.remove());
+    }
     const tabs = Array.from(swipeDays.querySelectorAll('.swipe-day-tab'));
     const cards = Array.from(track.children);
     const storeKey = 'ugeplanen.swipeDay';
@@ -372,11 +377,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }));
 
     // A reload (e.g. after adding a task) keeps the days that were open; any other
-    // visit starts on today.
-    let restore = 0;
+    // visit starts on today (after this week's passed days, when they are shown).
+    const todayIndex = Math.max(0, tabs.findIndex((tab) => tab.dataset.today === 'true'));
+    let restore = todayIndex;
     try {
       const nav = performance.getEntriesByType('navigation')[0];
-      if (nav && nav.type === 'reload') restore = parseInt(sessionStorage.getItem(storeKey), 10) || 0;
+      if (nav && nav.type === 'reload') {
+        const stored = parseInt(sessionStorage.getItem(storeKey), 10);
+        if (!Number.isNaN(stored)) restore = stored;
+      }
       sessionStorage.removeItem(storeKey);
     } catch (e) { /* storage or timing API unavailable */ }
     fitDays();

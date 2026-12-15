@@ -580,7 +580,8 @@ async function runInteractions(browser, planPath) {
   layoutOverride = {};
   await saveSettings({ language: 'da' });
 
-  // Phones and tablets get the swipe view: today first, as many days side by side
+  // Phones and tablets get the swipe view: it opens on today (this week's passed
+  // days, shown by default, sit before it on tablets), as many days side by side
   // as fit (at most 5), today plus 7 days in all. With short titles the count comes
   // from the width alone; a title that can't be shown nicely (more than 4 lines,
   // or a word wider than its column) takes one day off at a time.
@@ -596,6 +597,7 @@ async function runInteractions(browser, planPath) {
       shown: getComputedStyle(document.getElementById('week-swipe')).display !== 'none',
       gridHidden: [...document.querySelectorAll('.week-section')].every((el) => getComputedStyle(el).display === 'none'),
       total: cards.length,
+      passed: cards.filter((c) => c.dataset.passed === 'true').length,
       inView: cards.filter((c) => { const b = c.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1; }).length,
       activeTabs: document.querySelectorAll('.swipe-day-tab.is-active').length,
       maxLines: Math.max(...titles.map((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)))),
@@ -616,7 +618,9 @@ async function runInteractions(browser, planPath) {
       await spage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
       const r = await spage.evaluate(swipeState);
       if (!r.shown || !r.gridHidden) throw new Error('swipe view not shown instead of the week grid');
-      if (r.total !== 8) throw new Error(`swipe view has ${r.total} days, want 8`);
+      // Today plus 7 days, after this week's passed days (show_passed_days is on; phones leave them out).
+      if (r.total - r.passed !== 8) throw new Error(`swipe view has ${r.total - r.passed} days from today, want 8`);
+      if (name === 'phone' && r.passed) throw new Error('the phone shows passed days');
       if (r.inView !== want) throw new Error(`${r.inView} days side by side, want ${want}`);
       if (r.activeTabs !== want) throw new Error(`${r.activeTabs} tabs highlighted, want ${want}`);
       // Tapping the last tab brings the last day on screen.
@@ -638,7 +642,7 @@ async function runInteractions(browser, planPath) {
       await step('toggle a task in the swipe view (iPad)', async () => {
         await spage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
         // The first open task on the days on screen (today may have none).
-        const row = spage.locator('.swipe-day-track > .day-card:nth-child(-n+5) .task-item:not(.is-done)').first();
+        const row = spage.locator('.swipe-day-track > .day-card:not([data-passed]) .task-item:not(.is-done)').first();
         const cb = row.locator('.task-checkbox');
         const [id, day, target] = [await cb.getAttribute('data-task-id'), await cb.getAttribute('data-day'), await cb.getAttribute('data-week-target')];
         await Promise.all([spage.waitForResponse((res) => res.url().endsWith('/api/toggle-task')), row.locator('.checkmark').click()]);
@@ -691,20 +695,26 @@ async function runInteractions(browser, planPath) {
     const wrapped = await dpage.evaluate(() => [...document.querySelectorAll('.swipe-day-track .day-header')].some((h) => { const a = h.querySelector('.day-actions').getBoundingClientRect(); const n = h.querySelector('.day-name').getBoundingClientRect(); return a.top >= n.bottom; }));
     if (wrapped) throw new Error('a day header put its buttons below the day name');
     const left = () => dpage.evaluate(() => document.querySelector('.swipe-day-track').scrollLeft);
-    if (!(await dpage.locator('.swipe-arrow-prev').isDisabled())) throw new Error('the earlier-days arrow is not greyed out on today');
+    // It opens on today: the "today" tab is the first one highlighted. The
+    // earlier-days arrow is greyed out unless this week's passed days sit before it.
+    const firstActive = await dpage.evaluate(() => document.querySelector('.swipe-day-tab.is-active').dataset.today === 'true');
+    if (!firstActive) throw new Error('the view did not open on today');
+    if ((await dpage.locator('.swipe-arrow-prev').isDisabled()) !== (r.passed === 0)) throw new Error(`the earlier-days arrow is ${r.passed ? 'greyed out with passed days before today' : 'not greyed out on today'}`);
+    const start = await left();
     // A mouse wheel (sideways too) must not move the days.
     await dpage.mouse.move(683, 400);
     await dpage.mouse.wheel(400, 0);
     await sleep(300);
-    if ((await left()) !== 0) throw new Error('the mouse wheel scrolled the days');
+    if ((await left()) !== start) throw new Error('the mouse wheel scrolled the days');
     await dpage.locator('.swipe-arrow-next').click();
     await sleep(800);
-    if ((await left()) <= 0) throw new Error('the later-days arrow did not move the days');
+    const later = await left();
+    if (later <= start) throw new Error('the later-days arrow did not move the days');
     if (!(await dpage.locator('.swipe-day-tab').last().evaluate((el) => el.classList.contains('is-active')))) throw new Error('the last day is not on screen after the arrow');
     if (!(await dpage.locator('.swipe-arrow-next').isDisabled())) throw new Error('the later-days arrow is not greyed out on the last day');
     await dpage.locator('.swipe-arrow-prev').click();
     await sleep(800);
-    if ((await left()) !== 0) throw new Error('the earlier-days arrow did not go back to today');
+    if ((await left()) >= later) throw new Error('the earlier-days arrow did not move the days back');
     console.log(`       desktop 1366px: ${r.inView} day(s) side by side`);
     res = await http('POST', '/api/save-template', seedTemplate());
     if (res.status !== 200) throw new Error(`restoring the seed failed: ${res.status}`);

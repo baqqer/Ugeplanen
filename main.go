@@ -316,7 +316,7 @@ var translations = map[string]map[string]string{
 		"desktop_layout_label":       "Layout på computer",
 		"layout_horizontal":          "Vandret (Kolonner)",
 		"layout_vertical":            "Lodret (Liste)",
-		"show_passed_days_label":     "Vis ugedage der er passeret",
+		"show_passed_days_label":     "Vis denne uges dage der er passeret",
 		"highlight_today_label":      "Fremhæv nuværende ugedag",
 		"show_dates_label":           "Vis datoer på ugedage",
 		"show_week_number_label":     "Vis ugenummer på dashboard",
@@ -420,7 +420,7 @@ var translations = map[string]map[string]string{
 		"desktop_layout_label":       "Desktop Layout",
 		"layout_horizontal":          "Horizontal (Columns)",
 		"layout_vertical":            "Vertical (List)",
-		"show_passed_days_label":     "Show weekdays already passed",
+		"show_passed_days_label":     "Show this week's days that have passed",
 		"highlight_today_label":      "Highlight current weekday",
 		"show_dates_label":           "Show dates on weekdays",
 		"show_week_number_label":     "Show week number on dashboard",
@@ -1045,6 +1045,8 @@ type DayCard struct {
 	WeekTarget string // "current" or "next"
 	OffsetDays int    // 0 for this week, 7 for next week (used for the date label)
 	IsToday    bool   // today, with HighlightToday on
+	IsTodayTab bool   // today in the swipe view, whatever HighlightToday says (its tab reads "I dag"/"Today")
+	Passed     bool   // a day of this week before today, in the swipe view with ShowPassedDays on
 	IDPrefix   string // "swipe-" in the phone/tablet swipe view, so its ids differ from the week grid's
 	Root       *TemplateData
 }
@@ -1107,7 +1109,22 @@ const swipeDaysAhead = 7
 // and tablets: as many days as fit side by side (at most 5), the rest a swipe
 // away. It ignores DaysShown.
 func (td TemplateData) SwipeDays() []DayCard {
-	cards := td.daysFromToday(1 + swipeDaysAhead)
+	var cards []DayCard
+	// With ShowPassedDays on, this week's days before today come first. The view
+	// still opens on today; app.js drops them on phones, where the tabs would get
+	// too narrow.
+	todayIdx := getDayIndex(td.CurrentDay) - 1
+	if td.State.Settings.ShowPassedDays && todayIdx > 0 {
+		thisWeek := td.State.WeekPlan.Days()
+		for i := 0; i < todayIdx; i++ {
+			cards = append(cards, DayCard{Key: thisWeek[i].Key, Day: thisWeek[i].Day, WeekTarget: "current", Passed: true, Root: &td})
+		}
+	}
+	upcoming := td.daysFromToday(1 + swipeDaysAhead)
+	if len(upcoming) > 0 {
+		upcoming[0].IsTodayTab = true
+	}
+	cards = append(cards, upcoming...)
 	for i := range cards {
 		cards[i].IDPrefix = "swipe-"
 	}

@@ -28,7 +28,7 @@ Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait
 
 * **Phones and tablets** show today first, with as many days side by side as fit the screen, at most 5 (an iPad shows 5 in landscape and 4 in portrait, a phone in portrait shows 1). If a task title would then not show nicely (more than 4 lines, or a word too wide for its column), one day fewer is shown, and again until every title fits. The rest of the next 7 days are a swipe away. A row of day tabs at the top (**I dag** / **Today**, then short day names with the day of the month) highlights the days on screen; tap a tab to bring that day into view. A reload, such as after adding a task, stays where you were; opening the page again starts on today.
 * **Desktop browsers** show the whole week in one row of seven columns (or as a list, with the desktop layout setting). Narrow columns switch to short day names ("Man", "Tir") and put the task title on its own line.
-* **Made for touch**: tap anywhere on a task to tick it off (or tap it again to undo). On tablets and phones buttons and inputs are larger so they are easy to hit with a finger.
+* **Made for touch**: tap anywhere on a task to tick it off (or tap it again to undo). A scroll that starts on a task doesn't tick it. On tablets and phones buttons and inputs are larger so they are easy to hit with a finger.
 
 ### Template and weeks
 

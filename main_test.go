@@ -223,7 +223,8 @@ func TestTouchSettingsRemoved(t *testing.T) {
 		t.Errorf("removed keys are written back: %s", out)
 	}
 
-	// The row tap handler runs unconditionally and still ignores taps on the checkbox.
+	// The row tap handler runs unconditionally, toggles taps on the checkbox's label
+	// itself, and ignores clicks that ended a scroll.
 	jsBytes, err := os.ReadFile("static/js/app.js")
 	if err != nil {
 		t.Fatalf("Failed to read static/js/app.js: %v", err)
@@ -232,8 +233,10 @@ func TestTouchSettingsRemoved(t *testing.T) {
 	if strings.Contains(js, "touch-friendly") || strings.Contains(js, "row-tap-toggle") {
 		t.Error("static/js/app.js still checks for the removed touch body classes")
 	}
-	if !strings.Contains(js, "e.target.closest('.checkbox-container')") {
-		t.Error("expected static/js/app.js to ignore clicks originating directly from .checkbox-container")
+	for _, want := range []string{"if (!checkbox || e.target === checkbox) return;", "if (!wasTap(e)) return;", "const TAP_SLOP = 10;", "onWidthChange(fitHeader);"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("expected static/js/app.js to contain %q", want)
+		}
 	}
 
 	// CSS: tablets and phones get the larger targets; task checkboxes stay visible.

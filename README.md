@@ -10,6 +10,9 @@ Each day has a short list of small tasks: make the bed, feed the cat, homework, 
 > [!WARNING]
 > Ugeplanen is made for a small home network or homelab. It keeps one shared plan in a single `plan.json` file. There are no user accounts, no login and no separate plans per person or household, so anyone who can reach it can see and change everything. Never expose it to the internet.
 
+> [!NOTE]
+> Need high availability, user logins or something else this doesn't do? Pull requests are welcome, or [open a feature request](https://github.com/baqqer/Ugeplanen/issues/new).
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tablet-dark.png">
   <img src="docs/screenshots/tablet-light.png" alt="Tablet view">

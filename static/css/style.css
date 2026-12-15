@@ -1437,14 +1437,6 @@ select.input-color:focus {
   color: var(--text-primary);
 }
 
-.restore-notice pre {
-  margin: 0 0 0.75rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--bg-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  overflow-x: auto;
-}
 
 .restore-notice-link {
   color: var(--primary);

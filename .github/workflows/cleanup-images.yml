@@ -3,17 +3,14 @@ name: Clean up images
 # Deletes old container images from ghcr.io/baqqer/ugeplanen.
 #
 # Every week (and when started by hand) it deletes dev builds from main
-# (tags <version>-dev.<n> and sha-<short sha>, see dev-image.yml) except the
-# newest 10, plus untagged versions left behind by moved tags. It never
+# (tags <version>-dev.<PR>.<build>, the older <version>-dev.<n> and
+# sha-<short sha>, see dev-image.yml) except the newest 10, plus
+# untagged versions left behind by moved tags. It never
 # deletes :dev, :latest or a release tag (e.g. 0.0.4, 0.0).
 #
 # Started by hand it is a dry run by default: the log and the job summary
 # list what would be deleted, and nothing is removed. Untick "Dry run" to
 # delete for real.
-#
-# "Delete release images" (by hand only) also deletes every release image,
-# :latest included, to start over. Use it once; the next v* tag publishes a
-# new :latest.
 #
 # Multi-arch images are deleted together with their platform images and
 # attestations by dataaxiom/ghcr-cleanup-action, so a kept tag never loses
@@ -29,10 +26,6 @@ on:
         description: Dry run (only list what would be deleted)
         type: boolean
         default: true
-      delete_releases:
-        description: Also delete every release image, :latest included
-        type: boolean
-        default: false
 
 concurrency:
   group: cleanup-images
@@ -54,19 +47,8 @@ jobs:
           use-regex: true
           # Patterns must pass the action's ReDoS check (safe-regex2): no
           # quantifier on a group that holds one, so no (\.\d+)?.
-          delete-tags: '^(\d+\.\d+\.\d+-dev\.\d+|sha-[0-9a-f]+)$'
+          delete-tags: '^(\d+\.\d+\.\d+-dev\.\d+|\d+\.\d+\.\d+-dev\.\d+\.\d+|sha-[0-9a-f]+)$'
           exclude-tags: '^(dev|latest|\d+\.\d+|\d+\.\d+\.\d+)$'
           keep-n-tagged: 10
-          delete-untagged: true
-          dry-run: ${{ env.DRY_RUN }}
-
-      - name: Delete release images
-        if: github.event_name == 'workflow_dispatch' && inputs.delete_releases
-        uses: dataaxiom/ghcr-cleanup-action@v1
-        with:
-          package: ugeplanen
-          use-regex: true
-          delete-tags: '^(latest|\d+\.\d+|\d+\.\d+\.\d+)$'
-          exclude-tags: '^dev$'
           delete-untagged: true
           dry-run: ${{ env.DRY_RUN }}

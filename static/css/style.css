@@ -294,7 +294,7 @@ body.is-tablet .container {
    sideways scroll-snap track. As many days sit side by side as fit, at most 5:
    a day needs about 180px on a tablet and 240px on a phone, so a phone in
    portrait shows one day. Swipe (or tap a tab) to reach the rest. Desktop
-   browsers keep the week grid and never see this. */
+   browsers see it only with the horizontal layout (below). */
 .swipe-days {
   display: none;
   container-type: inline-size;
@@ -350,14 +350,18 @@ body.is-tablet .week-section {
   color: var(--text-primary);
 }
 
+/* The days on screen: a blue outline, no fill, and the page's own text color */
 .swipe-day-tab.is-active {
-  background-color: var(--primary);
   border-color: var(--primary);
-  color: rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 0 0 1px var(--primary);
+  color: var(--text-primary);
 }
 
-.swipe-day-tab.is-active .swipe-day-tab-date {
-  color: #ffffff;
+/* Light mode: a thin outline with a blue bar along the bottom instead */
+@media (prefers-color-scheme: light) {
+  .swipe-day-tab.is-active {
+    box-shadow: inset 0 -4px 0 var(--primary);
+  }
 }
 
 /* position: relative keeps absolutely positioned bits inside the cards (such as
@@ -411,6 +415,86 @@ body.is-tablet .swipe-day-track {
 }
 @container (min-width: 996px) {
   body.is-mobile .swipe-day-track { --swipe-cols: 4; }
+}
+
+/* Desktop browsers with the horizontal layout get the swipe view too, with the
+   same sums at about 180px a day (at most 7). It moves only with the tabs and
+   the arrow buttons: overflow is hidden, so a mouse wheel, trackpad or drag
+   never scrolls it. app.js scrolls it and caps the days at days_shown. */
+body.is-desktop .swipe-days.desktop-swipe {
+  display: block;
+}
+
+body.is-desktop .swipe-days.desktop-swipe ~ .week-section {
+  display: none;
+}
+
+.swipe-day-viewport {
+  position: relative;
+}
+
+body.is-desktop .swipe-day-track {
+  --swipe-gap: 0.5rem;
+  overflow-x: hidden;
+  scroll-snap-type: none;
+}
+
+@container (min-width: 368px) {
+  body.is-desktop .swipe-day-track { --swipe-cols: 2; }
+}
+@container (min-width: 556px) {
+  body.is-desktop .swipe-day-track { --swipe-cols: 3; }
+}
+@container (min-width: 744px) {
+  body.is-desktop .swipe-day-track { --swipe-cols: 4; }
+}
+@container (min-width: 932px) {
+  body.is-desktop .swipe-day-track { --swipe-cols: 5; }
+}
+@container (min-width: 1120px) {
+  body.is-desktop .swipe-day-track { --swipe-cols: 6; }
+}
+@container (min-width: 1308px) {
+  body.is-desktop .swipe-day-track { --swipe-cols: 7; }
+}
+
+/* Arrow buttons: desktop only, shown by app.js while there are days that way.
+   They sit mostly in the page margin, so they cover little of the outer days. */
+.swipe-arrow {
+  display: none;
+}
+
+body.is-desktop .swipe-arrow:not([hidden]) {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  margin-top: -18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background-color: var(--bg-card);
+  color: var(--primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+
+body.is-desktop .swipe-arrow:hover {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+.swipe-arrow-prev { left: -1.25rem; }
+.swipe-arrow-next { right: -1.25rem; }
+
+@media (max-width: 768px) {
+  .swipe-arrow-prev { left: -0.875rem; }
+  .swipe-arrow-next { right: -0.875rem; }
 }
 
 /* Day Cards */
@@ -642,7 +726,9 @@ body.is-tablet .swipe-day-track {
   min-width: 0;
 }
 
-@media (min-width: 769px) {
+/* Desktop columns: time above the title only when the day is too narrow to
+   keep them side by side like on tablets (.day-card is the container). */
+@container (max-width: 239px) {
   .desktop-horizontal .task-details {
     flex-direction: column;
     align-items: flex-start;
@@ -940,6 +1026,7 @@ body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
 }
 
 .quick-add-actions .btn,
+.is-desktop .quick-add-actions .btn,
 .is-tablet .quick-add-actions .btn,
 .is-mobile .quick-add-actions .btn {
   flex: 1 1 4.5rem;
@@ -1363,14 +1450,17 @@ select.input-color:focus {
 
 
 /* --- TOUCH DEVICES --- */
-/* Tablets and phones get larger rows and targets (at least 40px). app.js sets
-   body.is-tablet / body.is-mobile from the device. */
+/* Tablets and phones get larger rows and targets (at least 40px). Desktop
+   browsers get the same sizes so they look like the tablet. app.js sets
+   body.is-tablet / body.is-mobile / body.is-desktop from the device. */
+body.is-desktop,
 body.is-tablet,
 body.is-mobile {
   --radius: 14px;
   --radius-sm: 8px;
 }
 
+.is-desktop .task-item,
 .is-tablet .task-item,
 .is-mobile .task-item {
   min-height: 44px;
@@ -1378,35 +1468,43 @@ body.is-mobile {
   align-items: center;
 }
 
+.is-desktop .btn-toggle-quick-add,
 .is-tablet .btn-toggle-quick-add,
 .is-mobile .btn-toggle-quick-add,
+.is-desktop .btn-toggle-edit,
 .is-tablet .btn-toggle-edit,
 .is-mobile .btn-toggle-edit {
   width: 44px;
   height: 44px;
 }
 
+.is-desktop .quick-add-color,
 .is-tablet .quick-add-color,
 .is-mobile .quick-add-color {
   width: 40px;
   height: 40px;
 }
 
+.is-desktop .quick-add-color .swatch,
 .is-tablet .quick-add-color .swatch,
 .is-mobile .quick-add-color .swatch {
   width: 30px;
   height: 30px;
 }
 
+.is-desktop .quick-add-task-form input[type="time"],
 .is-tablet .quick-add-task-form input[type="time"],
 .is-mobile .quick-add-task-form input[type="time"],
+.is-desktop .task-edit-form input[type="time"],
 .is-tablet .task-edit-form input[type="time"],
 .is-mobile .task-edit-form input[type="time"],
+.is-desktop .edit-tasks-table input[type="time"],
 .is-tablet .edit-tasks-table input[type="time"],
 .is-mobile .edit-tasks-table input[type="time"] {
   min-height: 44px;
 }
 
+.is-desktop .btn-clear-time,
 .is-tablet .btn-clear-time,
 .is-mobile .btn-clear-time {
   flex-basis: 44px;
@@ -1414,68 +1512,84 @@ body.is-mobile {
   min-height: 44px;
 }
 
+.is-desktop .quick-add-task-form textarea,
 .is-tablet .quick-add-task-form textarea,
 .is-mobile .quick-add-task-form textarea,
+.is-desktop .task-edit-form textarea,
 .is-tablet .task-edit-form textarea,
 .is-mobile .task-edit-form textarea,
+.is-desktop .quick-add-kind-option span,
 .is-tablet .quick-add-kind-option span,
 .is-mobile .quick-add-kind-option span,
+.is-desktop .quick-add-actions .btn,
 .is-tablet .quick-add-actions .btn,
 .is-mobile .quick-add-actions .btn {
   min-height: 44px;
 }
 
+.is-desktop .btn,
 .is-tablet .btn,
 .is-mobile .btn {
   min-height: 44px;
   font-size: 1rem;
 }
 
+.is-desktop .btn-icon,
 .is-tablet .btn-icon,
 .is-mobile .btn-icon {
   width: 48px;
   height: 48px;
 }
 
+.is-desktop .btn-icon.btn-sm,
 .is-tablet .btn-icon.btn-sm,
 .is-mobile .btn-icon.btn-sm {
   width: 44px;
   height: 44px;
 }
 
+.is-desktop .row-actions .btn-icon,
 .is-tablet .row-actions .btn-icon,
 .is-mobile .row-actions .btn-icon {
   width: 40px;
   height: 40px;
 }
 
+.is-desktop .edit-tasks-table col.col-actions,
 .is-tablet .edit-tasks-table col.col-actions,
 .is-mobile .edit-tasks-table col.col-actions { width: 6rem; }
+.is-desktop .edit-tasks-table col.col-color,
 .is-tablet .edit-tasks-table col.col-color,
 .is-mobile .edit-tasks-table col.col-color { width: 15.5rem; }
 
+.is-desktop select.input-color,
 .is-tablet select.input-color,
 .is-mobile select.input-color,
+.is-desktop input.input-time,
 .is-tablet input.input-time,
 .is-mobile input.input-time,
+.is-desktop input.input-title,
 .is-tablet input.input-title,
 .is-mobile input.input-title {
   min-height: 44px;
   font-size: 1rem;
 }
 
+.is-desktop .task-item .checkbox-container,
 .is-tablet .task-item .checkbox-container,
 .is-mobile .task-item .checkbox-container {
   width: 24px;
   height: 28px;
 }
 
+.is-desktop .settings-checks .checkbox-container,
 .is-tablet .settings-checks .checkbox-container,
 .is-mobile .settings-checks .checkbox-container {
   min-height: 48px;
   padding-left: 2.5rem;
 }
 
+.is-desktop .checkmark,
 .is-tablet .checkmark,
 .is-mobile .checkmark {
   height: 24px;
@@ -1483,6 +1597,7 @@ body.is-mobile {
   border-radius: 6px;
 }
 
+.is-desktop .checkbox-container .checkmark:after,
 .is-tablet .checkbox-container .checkmark:after,
 .is-mobile .checkbox-container .checkmark:after {
   left: 7px;
@@ -1492,6 +1607,7 @@ body.is-mobile {
   border-width: 0 3px 3px 0;
 }
 
+.is-desktop .modal-day-option,
 .is-tablet .modal-day-option,
 .is-mobile .modal-day-option {
   min-height: 44px;
@@ -1543,6 +1659,7 @@ body.is-mobile {
   }
 
   .quick-add-time-field .btn-clear-time,
+  .is-desktop .quick-add-time-field .btn-clear-time,
   .is-tablet .quick-add-time-field .btn-clear-time,
   .is-mobile .quick-add-time-field .btn-clear-time {
     flex: 1 1 100%;
@@ -1764,6 +1881,7 @@ body.is-mobile .site-footer {
   color: var(--text-primary);
 }
 
+.is-desktop .completion-widget,
 .is-tablet .completion-widget,
 .is-mobile .completion-widget {
   flex-basis: 48px;

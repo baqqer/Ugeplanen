@@ -94,8 +94,12 @@ function readPlan(planPath) {
   return JSON.parse(fs.readFileSync(planPath, 'utf8'));
 }
 
+// Desktop browsers show the week grid only with the vertical layout (horizontal
+// gets the swipe view), so the grid interactions switch to it with this.
+let layoutOverride = {};
+
 async function saveSettings(overrides) {
-  const res = await http('POST', '/api/save', { ...DEFAULT_SETTINGS, ...overrides });
+  const res = await http('POST', '/api/save', { ...DEFAULT_SETTINGS, ...layoutOverride, ...overrides });
   if (!res.ok) throw new Error(`/api/save returned ${res.status}`);
 }
 
@@ -253,6 +257,7 @@ async function runMatrix(browser) {
 // ----------------------------------------------------------- interactions --
 async function runInteractions(browser, planPath) {
   console.log('Interactions:');
+  layoutOverride = { desktop_layout: 'vertical' };
   await saveSettings({ language: 'da' });
   // The week grid only exists in desktop browsers now (phones and tablets get the
   // swipe view, checked further down), so the grid actions run in desktop Safari:
@@ -296,15 +301,15 @@ async function runInteractions(browser, planPath) {
     const todayCard = '.day-card.is-today[id^="day-current-"]';
     const otherId = await page.locator('.week-section .day-card:not(.is-today)[id^="day-current-"] .task-item:not(.is-done)').first().getAttribute('data-task-id');
     const other = page.locator(`.week-section .task-item[data-task-id="${otherId}"]`);
-    await other.locator('.checkmark').click();
-    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    // Wait for the response together with the click: a fast server can answer before a later wait starts.
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/toggle-task')), other.locator('.checkmark').click()]);
     if ((await read('all')).done !== allBefore.done) throw new Error('a task on another day moved the circles');
-    await other.locator('.checkmark').click();
-    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    // Wait for the response together with the click: a fast server can answer before a later wait starts.
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/toggle-task')), other.locator('.checkmark').click()]);
     const id = await page.locator(`${todayCard} .task-item.color-green:not(.is-done)`).first().getAttribute('data-task-id');
     const row = page.locator(`${todayCard} .task-item[data-task-id="${id}"]`);
-    await row.locator('.checkmark').click();
-    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    // Wait for the response together with the click: a fast server can answer before a later wait starts.
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/toggle-task')), row.locator('.checkmark').click()]);
     const allAfter = await read('all');
     const greenAfter = await read('green');
     if (allAfter.done !== allBefore.done + 1 || greenAfter.done !== greenBefore.done + 1) throw new Error(`widgets did not count the toggle: all ${allBefore.done}->${allAfter.done}, green ${greenBefore.done}->${greenAfter.done}`);
@@ -315,8 +320,8 @@ async function runInteractions(browser, planPath) {
     await page.reload({ waitUntil: 'networkidle' });
     const reloaded = await read('green');
     if (reloaded.done !== greenAfter.done || reloaded.total !== greenAfter.total) throw new Error('server count differs from the live count after reload');
-    await row.locator('.checkmark').click();
-    await page.waitForResponse((r) => r.url().endsWith('/api/toggle-task'));
+    // Wait for the response together with the click: a fast server can answer before a later wait starts.
+    await Promise.all([page.waitForResponse((r) => r.url().endsWith('/api/toggle-task')), row.locator('.checkmark').click()]);
     await saveSettings({ language: 'da' });
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
   });
@@ -572,6 +577,9 @@ async function runInteractions(browser, planPath) {
   });
   await android.close();
 
+  layoutOverride = {};
+  await saveSettings({ language: 'da' });
+
   // Phones and tablets get the swipe view: today first, as many days side by side
   // as fit (at most 5), today plus 7 days in all. With short titles the count comes
   // from the width alone; a title that can't be shown nicely (more than 4 lines,
@@ -663,6 +671,39 @@ async function runInteractions(browser, planPath) {
     if (plan.template_plan[today].tasks.some((x) => x.title === 'ui-check phone edit')) throw new Error('this-day-only edit changed the template');
   });
   await phone.close();
+
+  // Desktop with the horizontal layout: the swipe view with the day tabs, about
+  // 180px a day (at most 7), moved only with the tabs and the arrow buttons.
+  const desk = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+  const dpage = await desk.newPage();
+  watchPage(dpage, whereRef);
+  await step('desktop horizontal layout uses the swipe view with arrows', async () => {
+    let res = await http('POST', '/api/save-template', shortTitles);
+    if (res.status !== 200) throw new Error(`saving short titles failed: ${res.status}`);
+    await dpage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
+    const r = await dpage.evaluate(swipeState);
+    if (!r.shown || !r.gridHidden) throw new Error('swipe view not shown instead of the week grid');
+    if (r.inView < 5 || r.inView > 7) throw new Error(`${r.inView} days side by side at 1366px, want 5 to 7`);
+    const left = () => dpage.evaluate(() => document.querySelector('.swipe-day-track').scrollLeft);
+    if (await dpage.locator('.swipe-arrow-prev').isVisible()) throw new Error('the earlier-days arrow shows on today');
+    // A mouse wheel (sideways too) must not move the days.
+    await dpage.mouse.move(683, 400);
+    await dpage.mouse.wheel(400, 0);
+    await sleep(300);
+    if ((await left()) !== 0) throw new Error('the mouse wheel scrolled the days');
+    await dpage.locator('.swipe-arrow-next').click();
+    await sleep(800);
+    if ((await left()) <= 0) throw new Error('the later-days arrow did not move the days');
+    if (!(await dpage.locator('.swipe-day-tab').last().evaluate((el) => el.classList.contains('is-active')))) throw new Error('the last day is not on screen after the arrow');
+    if (await dpage.locator('.swipe-arrow-next').isVisible()) throw new Error('the later-days arrow still shows on the last day');
+    await dpage.locator('.swipe-arrow-prev').click();
+    await sleep(800);
+    if ((await left()) !== 0) throw new Error('the earlier-days arrow did not go back to today');
+    console.log(`       desktop 1366px: ${r.inView} day(s) side by side`);
+    res = await http('POST', '/api/save-template', seedTemplate());
+    if (res.status !== 200) throw new Error(`restoring the seed failed: ${res.status}`);
+  });
+  await desk.close();
 }
 
 // ------------------------------------------------------------------- main --

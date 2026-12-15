@@ -1,5 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
-  // Automatic device detection: phones get body.is-mobile, tablets get body.is-tablet.
+  // Automatic device detection: phones get body.is-mobile, tablets get body.is-tablet,
+  // desktop browsers get body.is-desktop.
   // Tablets are the primary target and must not get the phone layout.
   const detectDevice = () => {
     const ua = (navigator.userAgent || navigator.vendor || window.opera || '').toLowerCase();
@@ -27,6 +28,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.add('is-mobile');
   } else if (deviceType === 'tablet') {
     document.body.classList.add('is-tablet');
+  } else {
+    // Desktop browsers get the tablet look too (larger rows, buttons and circles),
+    // but keep the week grid and its layout setting.
+    document.body.classList.add('is-desktop');
   }
 
   // Initialize Toast Helper
@@ -263,7 +268,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // highlighted and follow the swipe; tapping a tab off screen scrolls to its day.
   const swipeDays = document.getElementById('week-swipe');
   const body = document.body.classList;
-  if (swipeDays && (body.contains('is-mobile') || body.contains('is-tablet'))) {
+  // Desktop browsers get it too with the horizontal layout (.desktop-swipe), moved
+  // only with the tabs and the arrow buttons (CSS hides the overflow).
+  const desktopSwipe = body.contains('is-desktop') && swipeDays && swipeDays.classList.contains('desktop-swipe');
+  if (swipeDays && (body.contains('is-mobile') || body.contains('is-tablet') || desktopSwipe)) {
     const track = swipeDays.querySelector('.swipe-day-track');
     const tabs = Array.from(swipeDays.querySelectorAll('.swipe-day-tab'));
     const cards = Array.from(track.children);
@@ -291,6 +299,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       first = best;
       const last = first + visibleCount() - 1;
+      if (prevArrow) prevArrow.hidden = !desktopSwipe || first <= 0;
+      if (nextArrow) nextArrow.hidden = !desktopSwipe || last >= cards.length - 1;
       tabs.forEach((tab, i) => {
         const on = i >= first && i <= last;
         tab.classList.toggle('is-active', on);
@@ -320,13 +330,20 @@ document.addEventListener('DOMContentLoaded', () => {
       const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.35;
       if (el.getBoundingClientRect().height > lineHeight * MAX_TITLE_LINES + 1) return false;
       measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      const width = el.clientWidth;
-      return el.textContent.split(/\s+/).every((word) => !word || measure.measureText(word).width <= width + 0.5);
+      // The exact width: clientWidth rounds, so a word 0.4px too wide passed and got hyphenated.
+      const width = el.getBoundingClientRect().width;
+      return el.textContent.split(/\s+/).every((word) => !word || measure.measureText(word).width <= width + 0.01);
     };
     const fitDays = () => {
       track.style.removeProperty('--swipe-cols');
       let cols = parseInt(getComputedStyle(track).getPropertyValue('--swipe-cols'), 10) || 1;
       const titles = Array.from(track.querySelectorAll('.task-title'));
+      // On desktop the "days on the dashboard" setting caps the days side by side.
+      const maxCols = desktopSwipe ? parseInt(swipeDays.dataset.maxCols, 10) || 0 : 0;
+      if (maxCols > 0 && cols > maxCols) {
+        cols = maxCols;
+        track.style.setProperty('--swipe-cols', String(cols));
+      }
       while (cols > 1 && !titles.every(titleFits)) {
         cols -= 1;
         track.style.setProperty('--swipe-cols', String(cols));
@@ -336,9 +353,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
     track.addEventListener('scroll', update, { passive: true });
     onWidthChange(() => {
+      const keep = first;
       fitDays();
+      if (desktopSwipe) scrollToDay(Math.min(keep, Math.max(0, cards.length - visibleCount())), false);
       update();
     });
+    // Desktop arrows: the next (or earlier) days that fit, never past the last day.
+    const prevArrow = swipeDays.querySelector('.swipe-arrow-prev');
+    const nextArrow = swipeDays.querySelector('.swipe-arrow-next');
+    if (desktopSwipe && prevArrow && nextArrow) {
+      prevArrow.addEventListener('click', () => scrollToDay(Math.max(0, first - visibleCount()), true));
+      nextArrow.addEventListener('click', () => scrollToDay(Math.min(cards.length - visibleCount(), first + visibleCount()), true));
+    }
     tabs.forEach((tab, i) => tab.addEventListener('click', () => {
       // A day already on screen stays put; one off screen is scrolled into view.
       if (i >= first && i < first + visibleCount()) return;
@@ -359,7 +385,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Web fonts change text widths; measure again once they are in.
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
+        const keep = first;
         fitDays();
+        // Without scroll snap (desktop) the track doesn't realign by itself.
+        if (desktopSwipe) scrollToDay(keep, false);
         update();
       });
     }

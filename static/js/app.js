@@ -174,14 +174,10 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Task item click handler for RowTapToggle and Touch-Friendly Mode
+  // Tapping anywhere on a task row toggles it
   const taskItems = document.querySelectorAll('.task-item');
   taskItems.forEach(taskItem => {
     taskItem.addEventListener('click', (e) => {
-      // Check if row tap toggle or touch-friendly mode is enabled via class on body
-      if (!document.body.classList.contains('row-tap-toggle') && !document.body.classList.contains('touch-friendly')) {
-        return;
-      }
       // Ignore clicks on checkbox container itself or any interactive elements (buttons, links, inputs)
       if (e.target.closest('.checkbox-container') || e.target.closest('.task-checkbox') || e.target.closest('button') || e.target.closest('a') || e.target.closest('input') || e.target.closest('select')) {
         return;
@@ -932,7 +928,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const settingsFields = [
         'settings-language', 'settings-desktop-layout', 'settings-mobile-layout',
         'settings-show-passed-days', 'settings-highlight-today', 'settings-show-dates', 
-        'settings-show-week-number', 'settings-touch-friendly-mode', 'settings-row-tap-toggle',
+        'settings-show-week-number',
         'settings-auto-reset-week', 'settings-days-shown', 'settings-widgets-include-adhoc',
         'settings-motivation-enabled', 'settings-motivation-mode', 'settings-motivation-messages'
       ];
@@ -952,8 +948,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const highlightToday = document.getElementById('settings-highlight-today').checked;
         const showDates = document.getElementById('settings-show-dates').checked;
         const showWeekNumber = document.getElementById('settings-show-week-number').checked;
-        const touchFriendlyMode = document.getElementById('settings-touch-friendly-mode').checked;
-        const rowTapToggle = document.getElementById('settings-row-tap-toggle').checked;
         const autoResetWeek = document.getElementById('settings-auto-reset-week').checked;
         const daysShown = parseInt(document.getElementById('settings-days-shown').value, 10) || 0;
 
@@ -965,8 +959,6 @@ document.addEventListener('DOMContentLoaded', () => {
           highlight_today: highlightToday,
           show_dates: showDates,
           show_week_number: showWeekNumber,
-          touch_friendly_mode: touchFriendlyMode,
-          row_tap_toggle: rowTapToggle,
           auto_reset_week: autoResetWeek,
           days_shown: daysShown,
           completion_widgets: Array.from(document.querySelectorAll('.settings-widget:checked')).map(el => el.value),

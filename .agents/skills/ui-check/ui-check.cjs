@@ -2,7 +2,7 @@
 // UI check for Ugeplanen: builds and starts the server against a throwaway
 // plan file, seeds it, screenshots every page across languages, viewports
 // (tablet first: it is the primary target; phones must work well too),
-// color schemes and touch modes, runs the main interactions, and reports
+// color schemes and setting modes, runs the main interactions, and reports
 // console errors, failed requests, layout problems and persistence mismatches.
 //
 // Usage (from the repository root):
@@ -44,6 +44,7 @@ const opt = {
 };
 
 const PORT = 9000; // hardcoded in main.go
+const MIN_TOUCH_TARGET = 40; // px, smallest acceptable tap target on tablets and phones
 const BASE = `http://localhost:${PORT}`;
 const REPO = process.cwd();
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -60,13 +61,12 @@ const LONG_TITLE = 'A very long task title that should wrap nicely inside the da
 const DEFAULT_SETTINGS = {
   language: 'da', desktop_layout: 'horizontal', mobile_layout: 'vertical',
   show_passed_days: true, highlight_today: true, show_dates: true, show_week_number: true,
-  touch_friendly_mode: false, row_tap_toggle: false, auto_reset_week: false, days_shown: 0,
+  auto_reset_week: false, days_shown: 0,
   completion_widgets: [], widgets_include_adhoc: true,
   motivation_enabled: false, motivation_mode: 'mix', motivation_messages: [],
 };
 const ALL_WIDGETS = ['all', 'default', 'red', 'green', 'blue', 'yellow', 'purple'];
 
-const MIN_TOUCH_TARGET = 40; // px, smallest acceptable tap target in touch-friendly mode
 
 const issues = [];
 const notes = [];
@@ -117,7 +117,7 @@ function seedTemplate() {
 }
 
 // ------------------------------------------------------------ page checks --
-async function checkPage(page, where, { kind, vpName, language, isDashboard, touchMode }) {
+async function checkPage(page, where, { kind, vpName, language, isDashboard }) {
   const lang = await page.getAttribute('html', 'lang');
   if (lang !== language) issue(where, `<html lang> is "${lang}", expected "${language}"`);
 
@@ -148,6 +148,8 @@ async function checkPage(page, where, { kind, vpName, language, isDashboard, tou
         const sel = 'a.btn, button, input:not([type=checkbox]):not([type=radio]), select, label.checkbox-container, label.quick-add-kind-option, label.quick-add-color';
         const small = [];
         for (const el of document.querySelectorAll(sel)) {
+          // A task's checkbox sits inside its row, and the whole row is the tap target.
+          if (el.closest('.task-item') && el.matches('label.checkbox-container')) continue;
           const r = el.getBoundingClientRect();
           if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue;
           if (Math.min(r.width, r.height) < MIN) {
@@ -177,9 +179,9 @@ async function checkPage(page, where, { kind, vpName, language, isDashboard, tou
       issue(where, `.controls flex-direction is "${result.controlsDirection}" on mobile, expected "row"`);
     }
   }
-  if (touchMode && kind !== 'desktop' && result.smallTargets.length) {
+  if (kind !== 'desktop' && result.smallTargets.length) {
     const unique = [...new Set(result.smallTargets.map((t) => t.replace(/ \d+x\d+$/, '')))];
-    issue(where, `${result.smallTargets.length} tap target(s) under ${MIN_TOUCH_TARGET}px in touch mode: ${unique.slice(0, 6).join(', ')}${unique.length > 6 ? ', ...' : ''}`);
+    issue(where, `${result.smallTargets.length} tap target(s) under ${MIN_TOUCH_TARGET}px: ${unique.slice(0, 6).join(', ')}${unique.length > 6 ? ', ...' : ''}`);
   }
   if (result.overflowX > 1) {
     issue(where, `page scrolls horizontally by ${result.overflowX}px` + (result.overflowCulprit ? ` (widest: ${result.overflowCulprit})` : ''));
@@ -201,7 +203,7 @@ function watchPage(page, whereRef) {
 async function runMatrix(browser) {
   const languages = opt.quick ? ['da'] : ['da', 'en'];
   const schemes = opt.quick ? ['light'] : ['light', 'dark'];
-  const modes = opt.quick ? ['default'] : ['default', 'touch', 'days3'];
+  const modes = opt.quick ? ['default'] : ['default', 'widgets', 'days3'];
   // Tablets are the primary target; phones must work well; desktop must work.
   const viewports = [
     { name: 'tablet-landscape', context: { ...devices['iPad (gen 7) landscape'] }, kind: 'tablet' },
@@ -221,9 +223,9 @@ async function runMatrix(browser) {
   for (const language of languages) {
     for (const mode of modes) {
       // days3: the dashboard shows 3 days starting today instead of two weeks.
-      // touch and days3 also turn on every completion widget and the motivational
+      // widgets and days3 also turn on every completion widget and the motivational
       // messages at the top of the dashboard.
-      await saveSettings({ language, touch_friendly_mode: mode === 'touch', row_tap_toggle: mode === 'touch', days_shown: mode === 'days3' ? 3 : 0, completion_widgets: mode === 'default' ? [] : ALL_WIDGETS, motivation_enabled: mode !== 'default' });
+      await saveSettings({ language, days_shown: mode === 'days3' ? 3 : 0, completion_widgets: mode === 'default' ? [] : ALL_WIDGETS, motivation_enabled: mode !== 'default' });
       for (const vp of viewports) {
         for (const scheme of schemes) {
           const context = await browser.newContext({ ...vp.context, colorScheme: scheme });
@@ -236,7 +238,7 @@ async function runMatrix(browser) {
             whereRef.where = name;
             const res = await page.goto(BASE + p.path, { waitUntil: 'networkidle' });
             if (!res || res.status() !== 200) issue(name, `page returned ${res && res.status()}`);
-            await checkPage(page, name, { kind: vp.kind, vpName: vp.name, language, isDashboard: p.isDashboard, touchMode: mode === 'touch' });
+            await checkPage(page, name, { kind: vp.kind, vpName: vp.name, language, isDashboard: p.isDashboard });
             const file = path.join(opt.out, `${name}.png`);
             await page.screenshot({ path: file, fullPage: true });
             screenshots.push(file);
@@ -428,8 +430,7 @@ async function runInteractions(browser, planPath) {
     if (await item.count()) throw new Error('ad-hoc task still shown after delete');
   });
 
-  await step('row tap toggles task (touch mode)', async () => {
-    await saveSettings({ language: 'da', touch_friendly_mode: true, row_tap_toggle: true });
+  await step('row tap toggles task', async () => {
     await page.goto(BASE + '/', { waitUntil: 'networkidle' });
     const row = page.locator('#day-next-wednesday .task-item').first();
     const id = await row.locator('.task-checkbox').getAttribute('data-task-id');
@@ -437,7 +438,6 @@ async function runInteractions(browser, planPath) {
     await sleep(200);
     const t = readPlan(planPath).next_week_plan.wednesday.tasks.find((x) => x.id === id);
     if (!t || !t.done) throw new Error('row tap did not save task as done');
-    await saveSettings({ language: 'da' });
   });
 
   await step('save settings page', async () => {

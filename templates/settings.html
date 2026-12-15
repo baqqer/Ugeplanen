@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "settings" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=23">
+  <link rel="stylesheet" href="/static/css/style.css?v=24">
 </head>
-<body class="edit-page settings-page {{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }}">
+<body class="edit-page settings-page">
   <div class="container">
     <header>
       <h1>{{ index .Trans "settings" }}</h1>
@@ -73,16 +73,6 @@
             <input type="checkbox" id="settings-show-week-number" {{ if .State.Settings.ShowWeekNumber }}checked{{ end }}>
             <span class="checkmark"></span>
             {{ index .Trans "show_week_number_label" }}
-          </label>
-          <label class="checkbox-container">
-            <input type="checkbox" id="settings-touch-friendly-mode" {{ if .State.Settings.TouchFriendlyMode }}checked{{ end }}>
-            <span class="checkmark"></span>
-            {{ index .Trans "touch_friendly_mode_label" }}
-          </label>
-          <label class="checkbox-container">
-            <input type="checkbox" id="settings-row-tap-toggle" {{ if .State.Settings.RowTapToggle }}checked{{ end }}>
-            <span class="checkmark"></span>
-            {{ index .Trans "row_tap_toggle_label" }}
           </label>
           <label class="checkbox-container">
             <input type="checkbox" id="settings-auto-reset-week" {{ if .State.Settings.AutoResetWeek }}checked{{ end }}>
@@ -158,6 +148,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=23"></script>
+  <script src="/static/js/app.js?v=24"></script>
 </body>
 </html>

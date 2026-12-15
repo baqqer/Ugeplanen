@@ -750,9 +750,9 @@ func linkTemplateCopies(week *WeekPlan, tpl WeekPlan) {
 }
 
 // startNewWeek moves the plan forward when a new ISO week begins.
-// After exactly one week, next week becomes this week as it was left (with its
-// ad-hoc tasks and done marks), and next week is then a fresh copy of the
-// template. After more than one week, both planned weeks are in the past, so
+// After exactly one week, next week becomes this week with its ad-hoc tasks and
+// any edits, but every task starts as not done: a done mark never carries into
+// a new week. Next week is then a fresh copy of the template. After more than one week, both planned weeks are in the past, so
 // both weeks are fresh copies of the template and old ad-hoc tasks are dropped.
 // The caller holds stateMu.
 func startNewWeek(oneWeekLater bool) {
@@ -762,6 +762,12 @@ func startNewWeek(oneWeekLater bool) {
 		currentState.WeekPlan = cloneWeekPlanFromTemplate(tpl)
 	default:
 		currentState.WeekPlan = currentState.NextWeekPlan
+		for _, d := range currentState.WeekPlan.Days() {
+			day := currentState.WeekPlan.DayByKey(d.Key)
+			for i := range day.Tasks {
+				day.Tasks[i].Done = false
+			}
+		}
 	}
 	currentState.NextWeekPlan = cloneWeekPlanFromTemplate(tpl)
 }

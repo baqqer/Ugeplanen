@@ -402,6 +402,8 @@ func TestWeekTransition(t *testing.T) {
 	}
 	if len(currentState.WeekPlan.Monday.Tasks) != 1 || currentState.WeekPlan.Monday.Tasks[0].ID != "planned_task_from_previous_week" {
 		t.Errorf("Expected WeekPlan to shift from NextWeekPlan on a one-week transition, got length %d", len(currentState.WeekPlan.Monday.Tasks))
+	} else if currentState.WeekPlan.Monday.Tasks[0].Done {
+		t.Error("Expected the shifted task to start the new week as not done")
 	}
 	if len(currentState.NextWeekPlan.Monday.Tasks) != 1 || currentState.NextWeekPlan.Monday.Tasks[0].Title != "Template Task" {
 		t.Error("Expected NextWeekPlan to be populated with fresh template tasks after shifting")
@@ -1335,8 +1337,13 @@ func TestStartNewWeek(t *testing.T) {
 	// One week later: next week moves forward as it is.
 	setup()
 	startNewWeek(true)
-	if cur := titles(currentState.WeekPlan.Monday); len(cur) != 2 || cur["Planned one-off"].ID != "next_adhoc" || !cur["Template"].Done {
+	if cur := titles(currentState.WeekPlan.Monday); len(cur) != 2 || cur["Planned one-off"].ID != "next_adhoc" || cur["Template"].ID != "next_tpl" {
 		t.Errorf("expected next week to become this week, got %+v", currentState.WeekPlan.Monday.Tasks)
+	}
+	for _, task := range currentState.WeekPlan.Monday.Tasks {
+		if task.Done {
+			t.Errorf("a done mark should never carry into a new week, got %+v", task)
+		}
 	}
 	if next := currentState.NextWeekPlan.Monday.Tasks; len(next) != 1 || next[0].AdHoc || next[0].Done {
 		t.Errorf("expected a fresh next week without ad-hoc tasks, got %+v", next)

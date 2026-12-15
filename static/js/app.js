@@ -127,6 +127,28 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  // A dashboard left open (a wall tablet) reloads once the server's date moves
+  // on, so it shows the new day and, on Monday, the new week instead of
+  // letting ticks land in a week that is over. Checked every minute and when
+  // the page becomes visible; never while someone is typing.
+  const todayKey = document.body.dataset.todayKey;
+  if (todayKey) {
+    const checkNewDay = async () => {
+      const active = document.activeElement;
+      if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return;
+      try {
+        const res = await fetch('/api/today', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.date && data.date !== todayKey) window.location.reload();
+      } catch (e) { /* offline: try again later */ }
+    };
+    setInterval(checkNewDay, 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkNewDay();
+    });
+  }
+
   // Completion widgets (header circles) count today's tasks; a toggle on today
   // (this week) moves the done count of the "all" widget and of the widget for the task's color.
   const completionWidgets = document.querySelector('.completion-widgets');

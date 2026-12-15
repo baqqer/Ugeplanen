@@ -1639,6 +1639,116 @@ func TestConcurrentDirectSaves(t *testing.T) {
 	}
 }
 
+func TestPruneAdHoc(t *testing.T) {
+	monday := time.Date(2026, 12, 14, 0, 0, 0, 0, time.Local) // 2026-W51
+	id := func(at time.Time) string { return fmt.Sprintf("task_monday_%d_0", at.UnixNano()) }
+	plan := WeekPlan{Monday: Day{Tasks: []Task{
+		{ID: "tpl", Title: "Template", TemplateID: "t1"},
+		{ID: id(monday.AddDate(0, 0, -30)), Title: "Stale legacy", AdHoc: true},
+		{ID: id(monday.AddDate(0, 0, -3)), Title: "Planned last week", AdHoc: true},
+		{ID: id(monday.AddDate(0, 0, 1)), Title: "Added this week", AdHoc: true},
+		{ID: "a1", Title: "No time in ID", AdHoc: true},
+		{ID: fmt.Sprintf("task_%d", monday.AddDate(0, 0, -60).UnixNano()), Title: "Stale old-format", AdHoc: true},
+		{ID: "a2", Title: "Right date", AdHoc: true, Date: "2026-12-14"},
+		{ID: "a3", Title: "Wrong date", AdHoc: true, Date: "2026-11-16"},
+	}}}
+	if !pruneAdHoc(&plan, monday) {
+		t.Fatal("expected pruneAdHoc to report a change")
+	}
+	got := map[string]Task{}
+	for _, task := range plan.Monday.Tasks {
+		got[task.Title] = task
+	}
+	for _, gone := range []string{"Stale legacy", "Stale old-format", "Wrong date"} {
+		if _, ok := got[gone]; ok {
+			t.Errorf("%q should have been dropped", gone)
+		}
+	}
+	for _, kept := range []string{"Template", "Planned last week", "Added this week", "No time in ID", "Right date"} {
+		if _, ok := got[kept]; !ok {
+			t.Errorf("%q should have been kept", kept)
+		}
+	}
+	for title, task := range got {
+		if task.AdHoc && task.Date != "2026-12-14" {
+			t.Errorf("%q should be dated 2026-12-14, got %q", title, task.Date)
+		}
+	}
+	if got["Template"].Date != "" {
+		t.Error("template copies get no date")
+	}
+	if pruneAdHoc(&plan, monday) {
+		t.Error("a second prune should change nothing")
+	}
+}
+
+func TestWeekTransitionUsesYear(t *testing.T) {
+	defer func() { now = time.Now }()
+	tpl := WeekPlan{Monday: Day{Tasks: []Task{{ID: "t1", Title: "Template"}}}}
+	next := WeekPlan{Monday: Day{Tasks: []Task{{ID: "n1", Title: "Next", Done: true, TemplateID: "t1"}, {ID: "nx", Title: "Planned one-off", AdHoc: true}}}}
+	run := func(lastYear, lastWeek int, at time.Time) AppState {
+		now = func() time.Time { return at }
+		stateMu.Lock()
+		currentState = AppState{TemplatePlan: tpl, NextWeekPlan: next, LastWeekNum: lastWeek, LastWeekYear: lastYear}
+		currentState.NextWeekPlan.Monday.Tasks = append([]Task(nil), next.Monday.Tasks...)
+		stateMu.Unlock()
+		checkWeekTransition()
+		stateMu.RLock()
+		defer stateMu.RUnlock()
+		return currentState
+	}
+
+	// Exactly 52 weeks later has the same week number: still a new week.
+	st := run(2025, 51, time.Date(2026, 12, 15, 12, 0, 0, 0, time.Local))
+	if st.LastWeekYear != 2026 || st.LastWeekNum != 51 {
+		t.Errorf("expected 2026-W51, got %d-W%d", st.LastWeekYear, st.LastWeekNum)
+	}
+	if len(st.WeekPlan.Monday.Tasks) != 1 || st.WeekPlan.Monday.Tasks[0].Title != "Template" {
+		t.Errorf("a year later both weeks should be fresh, got %+v", st.WeekPlan.Monday.Tasks)
+	}
+
+	// 2026 has a week 53, so W52 -> 2027-W01 is two weeks: fresh, not a shift.
+	st = run(2026, 52, time.Date(2027, 1, 4, 12, 0, 0, 0, time.Local))
+	if len(st.WeekPlan.Monday.Tasks) != 1 || st.WeekPlan.Monday.Tasks[0].Title != "Template" {
+		t.Errorf("W52 -> W01 over a week 53 should be fresh, got %+v", st.WeekPlan.Monday.Tasks)
+	}
+
+	// W53 -> 2027-W01 is one week: next week moves forward, not done, one-off dated.
+	st = run(2026, 53, time.Date(2027, 1, 4, 12, 0, 0, 0, time.Local))
+	if len(st.WeekPlan.Monday.Tasks) != 2 {
+		t.Fatalf("W53 -> W01 should shift next week, got %+v", st.WeekPlan.Monday.Tasks)
+	}
+	for _, task := range st.WeekPlan.Monday.Tasks {
+		if task.Done {
+			t.Errorf("%q should start the week not done", task.Title)
+		}
+		if task.AdHoc && task.Date != "2027-01-04" {
+			t.Errorf("one-off should be dated 2027-01-04, got %q", task.Date)
+		}
+	}
+
+	// A file without a year whose week number is past today's is last year's.
+	st = run(0, 52, time.Date(2027, 1, 4, 12, 0, 0, 0, time.Local))
+	if st.LastWeekYear != 2027 || len(st.WeekPlan.Monday.Tasks) != 1 {
+		t.Errorf("2026-W52 -> 2027-W01 should be fresh, got year %d and %+v", st.LastWeekYear, st.WeekPlan.Monday.Tasks)
+	}
+}
+
+func TestAddQuickTaskDatesAdHoc(t *testing.T) {
+	defer func() { now = time.Now }()
+	now = func() time.Time { return time.Date(2026, 12, 15, 9, 0, 0, 0, time.Local) }
+	currentState = AppState{}
+	if task, _ := addQuickTask("wednesday", "", "Cake", "default", "current", false); task.Date != "2026-12-16" {
+		t.Errorf("this week's Wednesday should be 2026-12-16, got %q", task.Date)
+	}
+	if task, _ := addQuickTask("monday", "", "Dentist", "default", "next", false); task.Date != "2026-12-21" {
+		t.Errorf("next week's Monday should be 2026-12-21, got %q", task.Date)
+	}
+	if task, _ := addQuickTask("monday", "", "Read", "default", "current", true); task.Date != "" {
+		t.Errorf("recurring tasks get no date, got %q", task.Date)
+	}
+}
+
 func TestLoadNormalizesStoredTimes(t *testing.T) {
 	testPath := filepath.Join(t.TempDir(), "plan.json")
 	content := `{

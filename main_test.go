@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"html/template"
+	"io"
 	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -1550,5 +1552,121 @@ func TestDashboardMotivation(t *testing.T) {
 	}
 	if !strings.Contains(out, `data-messages="[&#34;\u003cb\u003eBliv ved\u003c/b\u003e&#34;]"`) {
 		t.Errorf("expected the messages as JSON for app.js, got %s", out[strings.Index(out, "data-messages"):][:80])
+	}
+}
+
+func TestLoadPlanDropsTrailingData(t *testing.T) {
+	dir := t.TempDir()
+	testPath := filepath.Join(dir, "plan.json")
+	// A whole plan followed by the tail of a longer, older save, as two
+	// overlapping in-place writes used to leave behind.
+	content := `{"settings": {"language": "en"}, "week_plan": {"monday": {"tasks": [{"id": "a", "title": "Walk the dog"}]}}}
+  }
+}
+`
+	if err := os.WriteFile(testPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	oldPath := planPath
+	planPath = testPath
+	defer func() { planPath = oldPath }()
+
+	if err := loadPlan(); err != nil {
+		t.Fatalf("expected loadPlan to recover from trailing data, got %v", err)
+	}
+	stateMu.RLock()
+	lang := currentState.Settings.Language
+	tasks := currentState.WeekPlan.Monday.Tasks
+	stateMu.RUnlock()
+	if lang != "en" || len(tasks) != 1 || tasks[0].Title != "Walk the dog" {
+		t.Errorf("expected the plan before the leftover to load, got language %q and tasks %#v", lang, tasks)
+	}
+
+	saved, err := os.ReadFile(testPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var check AppState
+	if err := json.Unmarshal(saved, &check); err != nil {
+		t.Errorf("expected the repaired plan.json to be valid JSON, got %v", err)
+	}
+	backups, _ := filepath.Glob(testPath + ".corrupt-*")
+	if len(backups) != 1 {
+		t.Fatalf("expected one backup of the damaged file, got %v", backups)
+	}
+	if b, _ := os.ReadFile(backups[0]); string(b) != content {
+		t.Error("expected the backup to hold the damaged file unchanged")
+	}
+}
+
+func TestLoadPlanRejectsGarbage(t *testing.T) {
+	testPath := filepath.Join(t.TempDir(), "plan.json")
+	for _, content := range []string{`{"settings": {`, `not json`, `[1, 2] }`} {
+		if err := os.WriteFile(testPath, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		oldPath := planPath
+		planPath = testPath
+		err := loadPlan()
+		planPath = oldPath
+		if err == nil {
+			t.Errorf("expected loadPlan to refuse %q", content)
+		}
+		if b, _ := os.ReadFile(testPath); string(b) != content {
+			t.Errorf("expected a refused file to stay untouched, got %q", b)
+		}
+	}
+}
+
+// TestConcurrentDirectSaves saves from many goroutines at once while
+// plan.json can only be written in place (its directory is read-only, like a
+// single-file bind mount). The file must stay valid JSON.
+func TestConcurrentDirectSaves(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions, so the in-place fallback can't be forced")
+	}
+	dir := t.TempDir()
+	testPath := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(testPath, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0755)
+
+	oldPath := planPath
+	planPath = testPath
+	defer func() { planPath = oldPath }()
+	oldOutput := log.Writer()
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(oldOutput)
+
+	if err := loadPlan(); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 200; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			stateMu.Lock()
+			// Alternate long and short plans so in-place writes differ in length.
+			currentState.WeekPlan.Monday.Tasks = []Task{{ID: "t", Title: strings.Repeat("x", (i%5)*20000)}}
+			stateMu.Unlock()
+			if err := savePlanAtomic(); err != nil {
+				t.Error(err)
+			}
+		}(i)
+	}
+	wg.Wait()
+
+	saved, err := os.ReadFile(testPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var check AppState
+	if err := json.Unmarshal(saved, &check); err != nil {
+		t.Fatalf("expected plan.json to stay valid JSON after concurrent saves, got %v", err)
 	}
 }

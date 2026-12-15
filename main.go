@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -158,6 +159,9 @@ var (
 	currentState AppState
 	stateMu      sync.RWMutex
 	planPath     = "plan.json"
+	// saveMu serializes savePlanAtomic, so two requests never write plan.json
+	// at the same time and the newest state is always the one written last.
+	saveMu sync.Mutex
 )
 
 func init() {
@@ -432,9 +436,21 @@ func loadPlan() error {
 		return err
 	}
 
+	repaired := false
 	err = json.Unmarshal(file, &currentState)
 	if err != nil {
-		return err
+		valid, ok := trimTrailingData(file)
+		if !ok {
+			return err
+		}
+		log.Printf("Warning: %s has %d bytes of leftover data after the plan (%v). Loading the plan and dropping the leftover.", planPath, len(file)-len(valid), err)
+		backupCorruptPlan(file)
+		currentState = AppState{}
+		if err = json.Unmarshal(valid, &currentState); err != nil {
+			return err
+		}
+		file = valid
+		repaired = true
 	}
 
 	// Sanitize and repair missing or empty settings (backward compatibility/migration)
@@ -512,11 +528,61 @@ func loadPlan() error {
 	linkTemplateCopies(&currentState.WeekPlan, currentState.TemplatePlan)
 	linkTemplateCopies(&currentState.NextWeekPlan, currentState.TemplatePlan)
 
+	if repaired {
+		// Rewrite the file now, so it is valid JSON again on disk.
+		stateMu.Unlock()
+		errSave := savePlanAtomic()
+		stateMu.Lock()
+		if errSave != nil {
+			log.Printf("Warning: could not rewrite repaired %s: %v", planPath, errSave)
+		}
+	}
+
 	return nil
+}
+
+// trimTrailingData returns the first JSON value in file, without the bytes
+// after it. Older versions could leave such bytes behind when two saves wrote
+// plan.json in place at the same time: the shorter write ended before the
+// longer one, so the file held a whole plan followed by the longer write's
+// tail ("invalid character '}' after top-level value"). ok is false when file
+// does not start with a whole JSON object, or has nothing after it to drop.
+func trimTrailingData(file []byte) (valid []byte, ok bool) {
+	dec := json.NewDecoder(bytes.NewReader(file))
+	var first json.RawMessage
+	if err := dec.Decode(&first); err != nil {
+		return nil, false
+	}
+	trimmed := bytes.TrimSpace(first)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return nil, false
+	}
+	end := dec.InputOffset()
+	if len(bytes.TrimSpace(file[end:])) == 0 {
+		return nil, false
+	}
+	return file[:end], true
+}
+
+// backupCorruptPlan keeps a copy of a damaged plan.json next to it before it
+// is rewritten. It is best effort: on a single-file bind mount the directory
+// is usually not writable, and the repair goes ahead without a copy.
+func backupCorruptPlan(file []byte) {
+	backup := fmt.Sprintf("%s.corrupt-%s", planPath, time.Now().Format("20060102-150405"))
+	if err := os.WriteFile(backup, file, 0644); err != nil {
+		log.Printf("Warning: could not save a copy of the damaged plan to %s: %v", backup, err)
+		return
+	}
+	log.Printf("Saved a copy of the damaged plan to %s", backup)
 }
 
 // savePlanAtomic writes current state atomically to plan.json
 func savePlanAtomic() error {
+	// Hold saveMu from marshal to write: overlapping in-place writes used to
+	// leave the tail of a longer save after a shorter one, corrupting the file.
+	saveMu.Lock()
+	defer saveMu.Unlock()
+
 	stateMu.RLock()
 	data, err := json.MarshalIndent(currentState, "", "  ")
 	stateMu.RUnlock()
@@ -539,6 +605,10 @@ func savePlanAtomic() error {
 	defer os.Remove(tmpName)
 
 	if _, err = tmpFile.Write(data); err != nil {
+		tmpFile.Close()
+		return err
+	}
+	if err = tmpFile.Sync(); err != nil {
 		tmpFile.Close()
 		return err
 	}
@@ -566,6 +636,10 @@ func writePlanDirect(data []byte, cause error) error {
 	if _, err = f.Write(data); err != nil {
 		f.Close()
 		return fmt.Errorf("direct write fallback write failed: %v (original error: %v)", err, cause)
+	}
+	if err = f.Sync(); err != nil {
+		f.Close()
+		return fmt.Errorf("direct write fallback sync failed: %v (original error: %v)", err, cause)
 	}
 	if err = f.Close(); err != nil {
 		return fmt.Errorf("direct write fallback close failed: %v (original error: %v)", err, cause)

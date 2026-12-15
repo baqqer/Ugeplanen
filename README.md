@@ -41,7 +41,7 @@ Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait
 
 * **Danish and English**: the whole interface is in Danish (default) and English. The language is a setting.
 * **Access log**: every request (pages, API calls and static files) is logged to stdout with client IP, time, method, URI, status and latency in milliseconds (`%.3fms`).
-* **One JSON file**: everything is stored in `plan.json`. If the file is missing or empty, the server creates it with a default plan. Writes are atomic (temporary file and rename). If the rename fails, for example with `device or resource busy` on a single-file bind mount in Docker or Podman, it writes `plan.json` directly instead.
+* **One JSON file**: everything is stored in `plan.json`. If the file is missing or empty, the server creates it with a default plan. Writes are atomic (temporary file and rename). If the rename fails, for example with `device or resource busy` on a single-file bind mount in Docker or Podman, it writes `plan.json` directly instead. Saves happen one at a time. If `plan.json` holds a whole plan followed by leftover bytes (a corruption older versions could cause on a single-file bind mount), the server loads the plan, drops the leftover and rewrites the file, keeping a `plan.json.corrupt-<time>` copy when the directory is writable.
 * **LAN only**: there is no login. Anyone on the local network can use and change the plan, so don't expose it to the internet.
 
 ## Technical Stack

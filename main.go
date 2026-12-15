@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"log"
+	"math"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -26,6 +27,9 @@ type Task struct {
 	Done  bool   `json:"done"`
 	Color string `json:"color"`           // "default", "red", "green", "blue", "yellow", "purple"
 	AdHoc bool   `json:"adhoc,omitempty"` // Is this an ad-hoc task added on the fly?
+	// Date is the day ("2006-01-02") an ad-hoc task belongs to. An ad-hoc task
+	// only ever shows on that day; pruneAdHoc drops it from any other week.
+	Date string `json:"date,omitempty"`
 	// TemplateID links a week's copy of a template task to the template task it
 	// came from, so saving the template can update the copy in place.
 	TemplateID string `json:"template_id,omitempty"`
@@ -147,7 +151,87 @@ type AppState struct {
 	WeekPlan     WeekPlan `json:"week_plan"`
 	NextWeekPlan WeekPlan `json:"next_week_plan"`
 	TemplatePlan WeekPlan `json:"template_plan"`
-	LastWeekNum  int      `json:"last_week_num"` // Stores the last ISO week number rendered/processed
+	LastWeekNum  int      `json:"last_week_num"`  // ISO week number of WeekPlan
+	LastWeekYear int      `json:"last_week_year"` // ISO year of WeekPlan (0 in files saved before it existed)
+}
+
+// now is time.Now, swappable in tests.
+var now = time.Now
+
+// mondayOf returns local midnight on the Monday of t's ISO week.
+func mondayOf(t time.Time) time.Time {
+	y, m, d := t.Date()
+	day := time.Date(y, m, d, 0, 0, 0, 0, t.Location())
+	wd := int(day.Weekday())
+	if wd == 0 {
+		wd = 7
+	}
+	return day.AddDate(0, 0, 1-wd)
+}
+
+// isoWeekMonday returns local midnight on the Monday of ISO week (year, week).
+func isoWeekMonday(year, week int, loc *time.Location) time.Time {
+	// January 4th is always in ISO week 1.
+	return mondayOf(time.Date(year, 1, 4, 0, 0, 0, 0, loc)).AddDate(0, 0, (week-1)*7)
+}
+
+// weeksBetween counts whole weeks from Monday a to Monday b (DST-safe).
+func weeksBetween(a, b time.Time) int {
+	return int(math.Round(b.Sub(a).Hours() / (24 * 7)))
+}
+
+// pruneAdHoc keeps each ad-hoc task in plan only if it belongs to the week
+// starting on monday, on the day it is filed under. A task with a date is kept
+// only on that exact date. A task saved before dates existed is dated from the
+// creation time in its ID (see taskCreated): an ad-hoc task can only
+// be added during its own week or the week before, so one created earlier is
+// left over from an older week and is dropped. A task whose ID holds no time
+// is kept and dated to its day. It reports whether anything changed.
+func pruneAdHoc(plan *WeekPlan, monday time.Time) bool {
+	changed := false
+	for i, d := range plan.Days() {
+		day := plan.DayByKey(d.Key)
+		date := monday.AddDate(0, 0, i).Format("2006-01-02")
+		kept := day.Tasks[:0]
+		for _, t := range day.Tasks {
+			if t.AdHoc {
+				if t.Date == "" {
+					if created, ok := taskCreated(t.ID); ok && (created.Before(monday.AddDate(0, 0, -7)) || !created.Before(monday.AddDate(0, 0, 7))) {
+						changed = true
+						continue
+					}
+					t.Date = date
+					changed = true
+				} else if t.Date != date {
+					changed = true
+					continue
+				}
+			}
+			kept = append(kept, t)
+		}
+		day.Tasks = kept
+	}
+	return changed
+}
+
+// taskCreated reads the creation time from a dashboard task ID: today's
+// "task_<day>_<unixnano>_<i>", or "task_<unixnano>" from older versions.
+func taskCreated(id string) (time.Time, bool) {
+	parts := strings.Split(id, "_")
+	var field string
+	switch {
+	case len(parts) == 4 && parts[0] == "task":
+		field = parts[2]
+	case len(parts) == 2 && parts[0] == "task":
+		field = parts[1]
+	default:
+		return time.Time{}, false
+	}
+	ns, err := strconv.ParseInt(field, 10, 64)
+	if err != nil || ns < 1e18 {
+		return time.Time{}, false
+	}
+	return time.Unix(0, ns), true
 }
 
 // version is the build version. Release builds set it with
@@ -378,7 +462,7 @@ func loadPlan() error {
 	if err != nil || len(file) == 0 {
 		if err == nil || os.IsNotExist(err) {
 			// Initialize default plan
-			_, currentWeek := time.Now().ISOWeek()
+			currentYear, currentWeek := now().ISOWeek()
 			currentState = AppState{
 				Settings: Settings{
 					Language:            "da",
@@ -420,7 +504,8 @@ func loadPlan() error {
 					Saturday:  Day{DayNameDa: "Lørdag", DayNameEn: "Saturday", Tasks: []Task{}},
 					Sunday:    Day{DayNameDa: "Søndag", DayNameEn: "Sunday", Tasks: []Task{}},
 				},
-				LastWeekNum: currentWeek,
+				LastWeekNum:  currentWeek,
+				LastWeekYear: currentYear,
 			}
 			stateMu.Unlock()
 			errSave := savePlanAtomic()
@@ -846,40 +931,63 @@ func startNewWeek(oneWeekLater bool) {
 	currentState.NextWeekPlan = cloneWeekPlanFromTemplate(tpl)
 }
 
-// checkWeekTransition checks if the calendar week has changed. If so, it updates the saved week number.
-// It shifts NextWeekPlan into WeekPlan, or after more than a week resets both weeks to the template.
+// checkWeekTransition moves the plan to the current ISO week (year and week
+// number). One week later it shifts NextWeekPlan into WeekPlan; any other gap
+// (more than a week, or the clock going back) makes both weeks fresh template
+// copies. It then drops ad-hoc tasks that don't belong to the week they sit in
+// (pruneAdHoc), and saves if anything changed.
 func checkWeekTransition() {
-	_, currentWeek := time.Now().ISOWeek()
+	t := now()
+	year, week := t.ISOWeek()
+	monday := mondayOf(t)
 
 	stateMu.Lock()
+	changed := false
 	if currentState.LastWeekNum == 0 {
-		currentState.LastWeekNum = currentWeek
-		stateMu.Unlock()
-		savePlanAtomic()
-		return
+		currentState.LastWeekNum, currentState.LastWeekYear = week, year
+		changed = true
 	}
-
-	if currentState.LastWeekNum != currentWeek {
-		log.Printf("New week transition detected! From week %d to week %d.", currentState.LastWeekNum, currentWeek)
-
-		last := currentState.LastWeekNum
-		currentState.LastWeekNum = currentWeek
-
-		isOneWeekTransition := (last == currentWeek-1) || (last == 52 && currentWeek == 1) || (last == 53 && currentWeek == 1)
-
-		if isOneWeekTransition {
+	if currentState.LastWeekYear == 0 {
+		// Files saved before the year was kept: the saved week is this year's,
+		// or last year's if its number is past the current week.
+		currentState.LastWeekYear = year
+		if currentState.LastWeekNum > week {
+			currentState.LastWeekYear = year - 1
+		}
+		changed = true
+	}
+	if currentState.LastWeekNum != week || currentState.LastWeekYear != year {
+		gap := weeksBetween(isoWeekMonday(currentState.LastWeekYear, currentState.LastWeekNum, t.Location()), monday)
+		log.Printf("New week transition detected! From week %d-W%02d to %d-W%02d (%d weeks).", currentState.LastWeekYear, currentState.LastWeekNum, year, week, gap)
+		if gap == 1 {
 			log.Println("Shifting NextWeekPlan to WeekPlan and generating new NextWeekPlan from template...")
 		} else {
-			log.Printf("Multi-week transition detected (%d -> %d). Resetting both weeks to template...", last, currentWeek)
+			log.Println("Resetting both weeks to template...")
 		}
-		startNewWeek(isOneWeekTransition)
-
-		stateMu.Unlock()
-		savePlanAtomic()
-		return
+		startNewWeek(gap == 1)
+		currentState.LastWeekNum, currentState.LastWeekYear = week, year
+		changed = true
+	}
+	if pruneAdHoc(&currentState.WeekPlan, monday) {
+		changed = true
+	}
+	if pruneAdHoc(&currentState.NextWeekPlan, monday.AddDate(0, 0, 7)) {
+		changed = true
 	}
 	stateMu.Unlock()
+	if changed {
+		savePlanAtomic()
+	}
 }
+
+// todayKey is the server's date ("2006-01-02"). The dashboard keeps the one it
+// was rendered on and reloads itself once /api/today reports another day, so a
+// tablet left open moves to the new day and, on Monday, the new week.
+func todayKey() string {
+	return now().Format("2006-01-02")
+}
+
+func (td TemplateData) TodayKey() string { return todayKey() }
 
 type WeekRenderData struct {
 	TargetKey  string // "current" or "next"
@@ -1498,6 +1606,16 @@ func addQuickTask(dayKey, timeStr, title, color, weekTarget string, recurring bo
 		days = append(days, day)
 	}
 
+	// An ad-hoc task is dated to its own day, in this week or next week.
+	date := ""
+	if !recurring {
+		monday := mondayOf(now())
+		if weekTarget == "next" {
+			monday = monday.AddDate(0, 0, 7)
+		}
+		date = monday.AddDate(0, 0, getDayIndex(dayKey)-1).Format("2006-01-02")
+	}
+
 	// Each copy gets its own unique timestamp ID. For a recurring task the
 	// first day is the template's; the weeks' copies link to it.
 	var newTask Task
@@ -1510,6 +1628,7 @@ func addQuickTask(dayKey, timeStr, title, color, weekTarget string, recurring bo
 			Done:       false,
 			Color:      color,
 			AdHoc:      !recurring,
+			Date:       date,
 			TemplateID: templateID,
 		}
 		if recurring && i == 0 {
@@ -1591,6 +1710,8 @@ func main() {
 	if err := loadPlan(); err != nil {
 		log.Fatalf("Error loading plan database: %v", err)
 	}
+	// Catch up on missed weeks and drop stale ad-hoc tasks right away.
+	checkWeekTransition()
 
 	// Serve static files
 	fs := http.FileServer(http.Dir("./static"))
@@ -1916,6 +2037,13 @@ func main() {
 	})
 
 	// API: Get standard template week plan
+	// API: today's date, polled by an open dashboard to reload on a new day
+	http.HandleFunc("/api/today", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		json.NewEncoder(w).Encode(map[string]string{"date": todayKey()})
+	})
+
 	http.HandleFunc("/api/get-template", func(w http.ResponseWriter, r *http.Request) {
 		stateMu.RLock()
 		tmpl := currentState.TemplatePlan

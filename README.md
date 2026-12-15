@@ -33,7 +33,7 @@ Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait
 ### Template and weeks
 
 * **Master template**: the template editor (pencil icon in the header) holds the standard week of repeating tasks, with time, title and color. The time works as on the dashboard: it is optional, iPhone, iPad and Mac get the system time picker, other devices type the time (e.g. `8:30` or `830`, saved as `HH:MM`), and a red × removes a time. A typed time that isn't a real time is marked in red and blocks saving (and copying) until it is fixed. A task can be copied to other weekdays. Saving the template changes only what you changed in it: a new task is added to both weeks, a changed task is updated (and stays ticked off if it was), and a removed task disappears. Tasks you ticked off, edited or deleted on the dashboard are otherwise left as they are, and one-off tasks are kept.
-* **New weeks**: when a new ISO week starts, next week becomes this week (with the one-off tasks added for its days and any edits) and a fresh next week is made from the template. Every task starts the new week as not done: a tick never carries over into a new week, even one made on next week's tasks ahead of time. If more than a week has passed, both weeks are made fresh from the template. A one-off task belongs to its own day in its own week and never moves to another week: last week's one-off tasks are dropped.
+* **New weeks**: when a new ISO week starts, next week becomes this week (with the one-off tasks added for its days and any edits) and a fresh next week is made from the template. Every task starts the new week as not done: a tick never carries over into a new week, even one made on next week's tasks ahead of time. If more than a week has passed, both weeks are made fresh from the template. A one-off task belongs to its own day in its own week (it is saved with its date) and never shows in another week: last week's one-off tasks are dropped, and any left over from an older week are cleaned up when the server starts or the dashboard loads. The week is checked by year and week number, so a long break (even exactly a year, or across a year with a week 53) is handled. A dashboard left open, such as on a wall tablet, reloads itself shortly after midnight, so it moves to the new day and, on Monday, the new week.
 * **Reset this week**: a button on the settings page (under **Denne uge** / **This week**) sets this week's template tasks back to the template, not done. It asks first. One-off tasks stay.
 
 ### Under the hood
@@ -244,23 +244,24 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
       "day_name_en": "Monday",
       "tasks": [
         { "id": "task_monday_1765700000000000000_0", "time": "07:30", "title": "Brush teeth", "done": false, "color": "blue", "template_id": "task_1765600000000_k3j9x0a2b" },
-        { "id": "task_monday_1765700000000000001_0", "time": "", "title": "Water the plants", "done": true, "color": "default", "adhoc": true }
+        { "id": "task_monday_1765700000000000001_0", "time": "", "title": "Water the plants", "done": true, "color": "default", "adhoc": true, "date": "2026-12-14" }
       ]
     },
     ...
   },
   "next_week_plan": { ... },
   "template_plan": { ... },
-  "last_week_num": 51
+  "last_week_num": 51,
+  "last_week_year": 2026
 }
 ```
 
 * `week_plan` is this week, `next_week_plan` is next week and `template_plan` is the master template. All three have the same seven days.
-* `time` is empty or `HH:MM`. `color` is one of `default` (no color), `red`, `green`, `blue`, `yellow` or `purple`. `adhoc: true` marks a one-off task added on the dashboard. `template_id` links a week's copy of a template task to the template task it came from (added automatically to older files on load).
+* `time` is empty or `HH:MM`. `color` is one of `default` (no color), `red`, `green`, `blue`, `yellow` or `purple`. `adhoc: true` marks a one-off task added on the dashboard, and `date` (`YYYY-MM-DD`) is the one day it belongs to; it is dropped from any other week. One-off tasks saved before `date` existed are dated on load from the time in their ID, and dropped if that shows they are from an older week. `template_id` links a week's copy of a template task to the template task it came from (added automatically to older files on load).
 * `days_shown` is `0` for this week and next week, or `1` to `7` for that many days starting today.
 * `completion_widgets` lists the completion widgets shown on the dashboard: `all` and/or any task color, shown in the order `all`, `default`, `red`, `green`, `blue`, `yellow`, `purple`. Empty (or missing) shows none. `widgets_include_adhoc` decides whether one-off tasks count; a missing key means `true`.
 * `motivation_enabled` shows motivational messages in the dashboard header. `motivation_mode` is `mix` (own plus built-in messages) or `own` (only own; nothing is shown if there are none). `motivation_messages` holds the user's own messages (trimmed, no duplicates, at most 200 of up to 140 characters).
-* `last_week_num` is the ISO week last seen, used to detect a new week.
+* `last_week_num` and `last_week_year` are the ISO week and year of `week_plan`, used to detect a new week. A file without `last_week_year` gets it on load (last year if `last_week_num` is past the current week).
 * Older files are repaired on load: missing day names, a missing `next_week_plan` and other gaps are filled in.
 
 ## Known Issues / TODO

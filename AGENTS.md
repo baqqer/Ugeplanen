@@ -55,7 +55,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 ### State and persistence (`main.go`)
 
 - Global state: `currentState AppState` guarded by `stateMu sync.RWMutex`.
-- `AppState` = `Settings`, `WeekPlan`, `NextWeekPlan`, `TemplatePlan`, `LastWeekNum`.
+- `AppState` = `Settings`, `WeekPlan`, `NextWeekPlan`, `TemplatePlan`, `LastWeekNum`, `LastWeekYear`.
 - `WeekPlan` has seven fixed `Day` fields (`Monday`…`Sunday`). Days are addressed by lowercase keys (`"monday"`…). `WeekPlan.Days()` gives ordered iteration; handlers map a key to a `*Day` with a `switch`.
 - `loadPlan()` reads the file, or creates and saves defaults if it is missing/empty, then **repairs/migrates** older data (empty strings, missing day names, missing `next_week_plan`).
 - `savePlanAtomic()` marshals under `RLock`, writes a temp file in `planPath`'s directory and `os.Rename`s it over `planPath`; if the temp file can't be created or the rename fails (e.g. `device or resource busy` from a Docker single-file bind mount) it falls back to truncate-and-write (`writePlanDirect`). Keep this fallback. `saveMu` serializes whole saves (marshal through write): without it, two overlapping in-place writes of different lengths left the longer one's tail after the shorter one (`invalid character '}' after top-level value`). On load, `trimTrailingData` recovers such a file by keeping its first JSON object, backs up the damaged file best-effort as `plan.json.corrupt-<time>` and rewrites it; any other unparseable file still stops startup untouched.
@@ -63,7 +63,8 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 
 ### Week logic
 
-- `checkWeekTransition()` runs on each dashboard render and calls `startNewWeek()` (below) when the ISO week changes.
+- `checkWeekTransition()` runs at startup and on each dashboard render. It compares the ISO year and week (`LastWeekYear`/`LastWeekNum`, the year filled in for older files) with `now()` (a swappable `time.Now` for tests), counts the weeks between their Mondays (`weeksBetween`), and calls `startNewWeek(gap == 1)` (below) when they differ. It then runs `pruneAdHoc()` on both weeks, and saves only if something changed.
+- **Ad-hoc tasks belong to one date.** `addQuickTask` sets `Task.Date` (`YYYY-MM-DD`) on each ad-hoc task. `pruneAdHoc(plan, monday)` drops any ad-hoc task whose date isn't its day in that week. An undated (older) ad-hoc task is dated from the creation time in its ID (`taskCreated`: `task_<day>_<unixnano>_<i>` or the older `task_<unixnano>`) and dropped if it was made before the week before, or after, its week; an ID without a time keeps it.
 - Task IDs are generated strings (`task_<day>_<unixnano>_<i>`). Tasks within a day are kept sorted by time with `sortTasks()` (empty time first).
 - Each week copy of a template task has `template_id` pointing at its template task (`templateCopy()`). `loadPlan()` links copies in older files by same day + title + time + color (`linkTemplateCopies()`). `/api/save-template` runs `ensureTemplateIDs()` (unique IDs, never done) and then `applyTemplateChange(week, oldTpl, newTpl)` on both weeks: new template tasks are added, changed ones update their copy's title/time/color and keep `done`, removed ones are dropped, and unchanged ones leave the copy (and any dashboard edit or delete) alone. Ad-hoc tasks are always kept.
 - New weeks go through `startNewWeek(oneWeekLater)`: one week later next week moves forward with its ad-hoc tasks and edits, but every task's `done` is cleared (a done mark never carries into a new week); more than a week later both weeks are fresh template copies. Next week is always a fresh template copy without ad-hoc tasks.
@@ -83,6 +84,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 | `/api/delete-task` | POST JSON | `{day, task_id, week_target}` → delete one task on that day (ad-hoc or template copy, never the template) |
 | `/api/update-task` | POST JSON | `{day, task_id, week_target, title, time, color}` → edit one task on that day only (never the template) |
 | `/api/save` | POST JSON | replace the whole `Settings` object |
+| `/api/today` | GET | `{date}`: the server's `YYYY-MM-DD`. The dashboard (`body[data-today-key]`) polls it every minute and on `visibilitychange`, and reloads when the date changes (not while an input has focus) |
 | `/api/get-template` | GET | template `WeekPlan` as JSON |
 | `/api/save-template` | POST JSON | replace template, carry the changes into both weeks (`applyTemplateChange`). Every task time must be empty or a real time and is saved as `HH:MM` (`normalizeTemplateTimes`); otherwise 400 and nothing is saved |
 | `/reset-week` | POST form | reset current week from template (keeps ad-hoc), redirect `/`. The settings page's "Nulstil denne uge" button posts here after a `confirm()` |

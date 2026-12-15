@@ -46,7 +46,7 @@ Each day has a short list of small tasks: make the bed, feed the cat, homework, 
 
 ## Run it with Docker
 
-Images for amd64, arm64 and armv7 (so a Raspberry Pi works) are on `ghcr.io/baqqer/ugeplanen`. Use `:latest` (newest release) or a release number such as `:0.0.4`. `:dev` follows `main` and is unstable; only the newest 5 dev builds are kept.
+Images for amd64, arm64 and armv7 (so a Raspberry Pi works) are on `ghcr.io/baqqer/ugeplanen`. Use `:latest` (newest release) or a release number such as `:0.0.4`. `:dev` follows `main` and is unstable; only the newest 10 dev builds are kept.
 
 ```bash
 mkdir -p ~/ugeplanen/data && cd ~/ugeplanen

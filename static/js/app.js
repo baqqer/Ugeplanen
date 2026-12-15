@@ -263,6 +263,37 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // CSS picks the most days that fit side by side by width (--swipe-cols). If a
+  // task title then can't be shown nicely (a word is wider than its column, or the
+  // title runs past MAX_TITLE_LINES lines), show one day fewer, and again, until
+  // every title fits or one day is left. Every day in the track is measured, so
+  // scrolling never changes the count. Used by the swipe view and the desktop
+  // horizontal week grid; returns the number of columns.
+  const MAX_TITLE_LINES = 4;
+  const measure = document.createElement('canvas').getContext('2d');
+  const titleFits = (el) => {
+    if (!el.getClientRects().length) return true; // not rendered
+    const cs = getComputedStyle(el);
+    const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.35;
+    if (el.getBoundingClientRect().height > lineHeight * MAX_TITLE_LINES + 1) return false;
+    measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const width = el.clientWidth;
+    return el.textContent.split(/\s+/).every((word) => !word || measure.measureText(word).width <= width + 0.5);
+  };
+  const fitColumns = (track) => {
+    track.style.removeProperty('--swipe-cols');
+    let cols = parseInt(getComputedStyle(track).getPropertyValue('--swipe-cols'), 10) || 1;
+    // Never more columns than days, so a short grid (e.g. 3 days) fills the width.
+    cols = Math.max(1, Math.min(cols, track.children.length));
+    track.style.setProperty('--swipe-cols', String(cols));
+    const titles = Array.from(track.querySelectorAll('.task-title'));
+    while (cols > 1 && !titles.every(titleFits)) {
+      cols -= 1;
+      track.style.setProperty('--swipe-cols', String(cols));
+    }
+    return cols;
+  };
+
   // Swipe view (phones and tablets): CSS decides how many days fit side by side
   // (at most 5) and scroll snap does the paging. The tabs of the days on screen are
   // highlighted and follow the swipe; tapping a tab off screen scrolls to its day.
@@ -313,30 +344,8 @@ document.addEventListener('DOMContentLoaded', () => {
       track.scrollTo({ left: card.offsetLeft, behavior: smooth ? 'smooth' : 'auto' });
     };
 
-    // CSS picks the most days that fit by width. If a task title then can't be shown
-    // nicely (a word is wider than its column, or the title runs past
-    // MAX_TITLE_LINES lines), show one day fewer, and again, until every title fits
-    // or one day is left. All 8 days are measured, so swiping never changes the count.
-    const MAX_TITLE_LINES = 4;
-    const measure = document.createElement('canvas').getContext('2d');
-    const titleFits = (el) => {
-      if (!el.getClientRects().length) return true; // not rendered
-      const cs = getComputedStyle(el);
-      const lineHeight = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.35;
-      if (el.getBoundingClientRect().height > lineHeight * MAX_TITLE_LINES + 1) return false;
-      measure.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      const width = el.clientWidth;
-      return el.textContent.split(/\s+/).every((word) => !word || measure.measureText(word).width <= width + 0.5);
-    };
     const fitDays = () => {
-      track.style.removeProperty('--swipe-cols');
-      let cols = parseInt(getComputedStyle(track).getPropertyValue('--swipe-cols'), 10) || 1;
-      const titles = Array.from(track.querySelectorAll('.task-title'));
-      while (cols > 1 && !titles.every(titleFits)) {
-        cols -= 1;
-        track.style.setProperty('--swipe-cols', String(cols));
-      }
-      swipeDays.dataset.days = String(cols);
+      swipeDays.dataset.days = String(fitColumns(track));
     };
 
     track.addEventListener('scroll', update, { passive: true });
@@ -368,6 +377,57 @@ document.addEventListener('DOMContentLoaded', () => {
         update();
       });
     }
+  }
+
+  // Horizontal week grid on desktop: as many days side by side as fit, the same
+  // sums as the swipe view (fitColumns), and the rest reached by scrolling
+  // sideways or with the arrow buttons. The week with today starts on today.
+  if (body.contains('is-desktop')) {
+    document.querySelectorAll('.week-scroll').forEach((wrap) => {
+      const grid = wrap.querySelector('.week-grid.desktop-horizontal');
+      if (!grid) return;
+      const prev = wrap.querySelector('.week-arrow-prev');
+      const next = wrap.querySelector('.week-arrow-next');
+      const cards = Array.from(grid.children);
+      const updateArrows = () => {
+        const max = grid.scrollWidth - grid.clientWidth;
+        prev.hidden = grid.scrollLeft <= 1;
+        next.hidden = grid.scrollLeft >= max - 1;
+      };
+      const step = () => (cards.length > 1 ? cards[1].offsetLeft - cards[0].offsetLeft : grid.clientWidth);
+      const visible = () => Math.max(1, Math.round((grid.clientWidth + step() - (cards[0] ? cards[0].offsetWidth : 0)) / step()));
+      const page = (dir) => grid.scrollBy({ left: dir * step() * visible(), behavior: 'smooth' });
+      prev.addEventListener('click', () => page(-1));
+      next.addEventListener('click', () => page(1));
+      // The first day to show: today to begin with, then whichever day the user
+      // scrolled to (the card that starts closest to the left edge). A new column
+      // count changes every card's width, so fit() scrolls back to that day.
+      const todayCard = grid.querySelector('.day-card.is-today');
+      let anchor = Math.max(0, cards.indexOf(todayCard));
+      let fitting = false;
+      grid.addEventListener('scroll', () => {
+        updateArrows();
+        if (fitting) return;
+        let best = 0;
+        cards.forEach((card, i) => {
+          if (Math.abs(card.offsetLeft - grid.scrollLeft) < Math.abs(cards[best].offsetLeft - grid.scrollLeft)) best = i;
+        });
+        anchor = best;
+      }, { passive: true });
+      const fit = () => {
+        if (!grid.getClientRects().length || !cards.length) return; // folded away
+        fitting = true;
+        fitColumns(grid);
+        grid.scrollLeft = cards[anchor].offsetLeft;
+        updateArrows();
+        requestAnimationFrame(() => { fitting = false; });
+      };
+      fit();
+      onWidthChange(fit);
+      const details = wrap.closest('details');
+      if (details) details.addEventListener('toggle', fit);
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+    });
   }
 
   // Next week is folded away by default; remember the choice on this device

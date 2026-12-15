@@ -413,6 +413,95 @@ body.is-tablet .swipe-day-track {
   body.is-mobile .swipe-day-track { --swipe-cols: 4; }
 }
 
+/* Horizontal week grid on desktop: the same sums as the tablet swipe view. A day
+   needs about 180px, so as many days sit side by side as fit (at most 7, one
+   week); the rest scroll sideways, with arrow buttons for the mouse. app.js
+   (fitDays) then takes days off while a task title doesn't fit, as on tablets,
+   and never shows more columns than the grid has days. */
+.week-scroll {
+  position: relative;
+  container-type: inline-size;
+}
+
+body.is-desktop .week-grid.desktop-horizontal {
+  --swipe-cols: 1;
+  --swipe-gap: 0.5rem;
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: var(--swipe-gap);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+body.is-desktop .week-grid.desktop-horizontal::-webkit-scrollbar {
+  display: none;
+}
+
+body.is-desktop .week-grid.desktop-horizontal > .day-card {
+  flex: 0 0 calc((100% - (var(--swipe-cols) - 1) * var(--swipe-gap)) / var(--swipe-cols));
+  scroll-snap-align: start;
+}
+
+@container (min-width: 368px) {
+  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 2; }
+}
+@container (min-width: 556px) {
+  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 3; }
+}
+@container (min-width: 744px) {
+  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 4; }
+}
+@container (min-width: 932px) {
+  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 5; }
+}
+@container (min-width: 1120px) {
+  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 6; }
+}
+@container (min-width: 1308px) {
+  body.is-desktop .week-grid.desktop-horizontal { --swipe-cols: 7; }
+}
+
+.week-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  margin-top: -18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background-color: var(--bg-card);
+  color: var(--primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+
+.week-arrow[hidden] {
+  display: none;
+}
+
+.week-arrow:hover {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+}
+
+/* Mostly in the page margin, so they cover little of the first and last day */
+.week-arrow-prev { left: -1.25rem; }
+.week-arrow-next { right: -1.25rem; }
+
+@media (max-width: 768px) {
+  .week-arrow-prev { left: -0.875rem; }
+  .week-arrow-next { right: -0.875rem; }
+}
+
 /* Day Cards */
 .day-card {
   background-color: var(--bg-card);

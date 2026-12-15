@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=30">
+  <link rel="stylesheet" href="/static/css/style.css?v=31">
 </head>
 <body class="dashboard" data-today-key="{{ .TodayKey }}">
   <div class="container">
@@ -58,8 +58,12 @@
 
     {{ if gt .State.Settings.DaysShown 0 }}
     <section class="week-section" id="week-upcoming">
-      <div class="week-grid desktop-{{ .State.Settings.DesktopLayout }} days-{{ .State.Settings.DaysShown }}">
-        {{ range .UpcomingDays }}{{ template "daycard" . }}{{ end }}
+      <div class="week-scroll">
+        {{ template "weekarrow" (index .Trans "earlier_days") }}
+        <div class="week-grid desktop-{{ .State.Settings.DesktopLayout }} days-{{ .State.Settings.DaysShown }}">
+          {{ range .UpcomingDays }}{{ template "daycard" . }}{{ end }}
+        </div>
+        {{ template "weekarrow-next" (index .Trans "later_days") }}
       </div>
     </section>
     {{ else }}
@@ -68,8 +72,12 @@
       {{ if .IsCurrent }}<h2 class="week-title">{{ else }}<summary class="week-title">{{ end }}
         {{ .Title }}{{ if $.State.Settings.ShowWeekNumber }}<span class="week-number-sub"> · {{ index $.Trans "week" }} {{ .WeekNum }}</span>{{ end }}
       {{ if .IsCurrent }}</h2>{{ else }}</summary>{{ end }}
-      <div class="week-grid desktop-{{ $.State.Settings.DesktopLayout }}">
-        {{ range .Cards $ }}{{ template "daycard" . }}{{ end }}
+      <div class="week-scroll">
+        {{ template "weekarrow" (index $.Trans "earlier_days") }}
+        <div class="week-grid desktop-{{ $.State.Settings.DesktopLayout }}">
+          {{ range .Cards $ }}{{ template "daycard" . }}{{ end }}
+        </div>
+        {{ template "weekarrow-next" (index $.Trans "later_days") }}
       </div>
     {{ if .IsCurrent }}</section>{{ else }}</details>{{ end }}
     {{ end }}
@@ -80,9 +88,13 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=30"></script>
+  <script src="/static/js/app.js?v=31"></script>
 </body>
 </html>
+{{/* Arrow buttons for the horizontal week grid on desktop, shown by CSS only when
+     the grid has more days than fit side by side (app.js toggles them). */}}
+{{ define "weekarrow" }}<button type="button" class="week-arrow week-arrow-prev" title="{{ . }}" aria-label="{{ . }}" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>{{ end }}
+{{ define "weekarrow-next" }}<button type="button" class="week-arrow week-arrow-next" title="{{ . }}" aria-label="{{ . }}" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>{{ end }}
 {{ define "daycard" }}
         {{ $r := .Root }}{{ $wt := .WeekTarget }}{{ $key := .Key }}
         <div class="day-card{{ if .IsToday }} is-today{{ end }}" id="{{ .IDPrefix }}day-{{ $wt }}-{{ $key }}"{{ if .IsToday }} aria-current="date"{{ end }}>

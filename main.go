@@ -717,10 +717,10 @@ func savePlanAtomic() error {
 		tmpFile.Close()
 		return err
 	}
-	if err = tmpFile.Sync(); err != nil {
-		tmpFile.Close()
-		return err
-	}
+	// No fsync here or in writePlanDirect: on some hosts each one took about
+	// two seconds, which made every save slow. The rename is still atomic for
+	// the app crashing or being stopped; only a power cut right after a save
+	// can lose that save.
 	if err = tmpFile.Close(); err != nil {
 		return err
 	}
@@ -755,10 +755,6 @@ func writePlanDirect(data []byte, cause error) error {
 	if _, err = f.Write(data); err != nil {
 		f.Close()
 		return fmt.Errorf("direct write fallback write failed: %v (original error: %v)", err, cause)
-	}
-	if err = f.Sync(); err != nil {
-		f.Close()
-		return fmt.Errorf("direct write fallback sync failed: %v (original error: %v)", err, cause)
 	}
 	if err = f.Close(); err != nil {
 		return fmt.Errorf("direct write fallback close failed: %v (original error: %v)", err, cause)

@@ -31,7 +31,7 @@ static/                 # Served as-is under /static/ (no build step)
   js/app.js             #   All client JS (device detection, swipe view, quick-add, edit mode, settings, template editor)
 docs/                   # plan-json.md (plan.json schema) and screenshots/ used by README.md
 Dockerfile              # Multi-stage build -> alpine, runs as non-root user `ugeplanen`, port 9000
-.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, sets :latest) / dev-image.yml (main after CI, :dev, :<last tag>-dev.<run number> and :sha-*) / cleanup-images.yml (weekly and by hand: deletes dev builds but the newest 10 and untagged versions, never :dev, :latest or release tags; by hand it is a dry run by default and can also delete all release images)
+.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, sets :latest) / dev-image.yml (main after CI, :dev, :<last tag>-dev.<run number> and :sha-*) / cleanup-images.yml (weekly and by hand: deletes dev builds but the newest 10 and untagged versions, never :dev, :latest or release tags; by hand it is a dry run by default)
 .agents/skills/         # Task playbooks for agents (see Skills below)
 CLAUDE.md               # Pointer only: imports AGENTS.md
 .claude/skills          # Pointer only: symlink to .agents/skills

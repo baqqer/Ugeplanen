@@ -11,10 +11,6 @@ name: Clean up images
 # list what would be deleted, and nothing is removed. Untick "Dry run" to
 # delete for real.
 #
-# "Delete release images" (by hand only) also deletes every release image,
-# :latest included, to start over. Use it once; the next v* tag publishes a
-# new :latest.
-#
 # Multi-arch images are deleted together with their platform images and
 # attestations by dataaxiom/ghcr-cleanup-action, so a kept tag never loses
 # one of its platforms. Deleted versions can be restored for 30 days through
@@ -29,10 +25,6 @@ on:
         description: Dry run (only list what would be deleted)
         type: boolean
         default: true
-      delete_releases:
-        description: Also delete every release image, :latest included
-        type: boolean
-        default: false
 
 concurrency:
   group: cleanup-images
@@ -57,16 +49,5 @@ jobs:
           delete-tags: '^(\d+\.\d+\.\d+-dev\.\d+|sha-[0-9a-f]+)$'
           exclude-tags: '^(dev|latest|\d+\.\d+|\d+\.\d+\.\d+)$'
           keep-n-tagged: 10
-          delete-untagged: true
-          dry-run: ${{ env.DRY_RUN }}
-
-      - name: Delete release images
-        if: github.event_name == 'workflow_dispatch' && inputs.delete_releases
-        uses: dataaxiom/ghcr-cleanup-action@v1
-        with:
-          package: ugeplanen
-          use-regex: true
-          delete-tags: '^(latest|\d+\.\d+|\d+\.\d+\.\d+)$'
-          exclude-tags: '^dev$'
           delete-untagged: true
           dry-run: ${{ env.DRY_RUN }}

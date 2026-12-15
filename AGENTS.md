@@ -1,6 +1,8 @@
 # AGENTS.md
 
-Guidance for coding agents and contributors working in this repository. This is the single source of project instructions: do not create tool- or vendor-specific instruction files (e.g. `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `copilot-instructions.md`). Update this file instead. Reusable task playbooks ("skills") live in `.agents/skills/<skill-name>/SKILL.md`.
+Guidance for coding agents and contributors working in this repository. This is the single source of project instructions: do not put instructions in tool- or vendor-specific files (e.g. `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `copilot-instructions.md`). Update this file instead. Reusable task playbooks ("skills") live in `.agents/skills/<skill-name>/SKILL.md`.
+
+Some tools only read their own file names, so the repository keeps thin pointers that hold no instructions of their own: `CLAUDE.md` only imports this file (`@AGENTS.md`), and `.claude/skills` is a symlink to `.agents/skills`. Keep them that way, and add a pointer like them (never a copy) if another tool needs one.
 
 ## Project overview
 
@@ -30,6 +32,8 @@ static/                 # Served as-is under /static/ (no build step)
 Dockerfile              # Multi-stage build -> alpine, runs as non-root user `ugeplanen`, port 9000
 .github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, sets :latest) / dev-image.yml (main after CI, :dev, :<last tag>-dev.<run number> and :sha-*)
 .agents/skills/         # Task playbooks for agents (see Skills below)
+CLAUDE.md               # Pointer only: imports AGENTS.md
+.claude/skills          # Pointer only: symlink to .agents/skills
 plan.json               # Runtime database, created on first run, git-ignored
 ```
 
@@ -58,7 +62,7 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 - `AppState` = `Settings`, `WeekPlan`, `NextWeekPlan`, `TemplatePlan`, `LastWeekNum`, `LastWeekYear`.
 - `WeekPlan` has seven fixed `Day` fields (`Monday`…`Sunday`). Days are addressed by lowercase keys (`"monday"`…). `WeekPlan.Days()` gives ordered iteration; handlers map a key to a `*Day` with a `switch`.
 - `loadPlan()` reads the file, or creates and saves defaults if it is missing/empty, then **repairs/migrates** older data (empty strings, missing day names, missing `next_week_plan`, task times not stored as `HH:MM` via `normalizeStoredTimes`).
-- `savePlanAtomic()` marshals under `RLock`, writes a temp file in `planPath`'s directory and `os.Rename`s it over `planPath`; if the temp file can't be created or the rename fails (e.g. `device or resource busy` from a Docker single-file bind mount) it falls back to truncate-and-write (`writePlanDirect`) and, via `switchToInPlace`, sets `writeInPlace` so later saves go straight to the in-place write and the reason is logged once. Keep this fallback. `saveMu` serializes whole saves (marshal through write): without it, two overlapping in-place writes of different lengths left the longer one's tail after the shorter one (`invalid character '}' after top-level value`). On load, `trimTrailingData` recovers such a file by keeping its first JSON object, backs up the damaged file best-effort as `plan.json.corrupt-<time>` and rewrites it; any other unparseable file still stops startup untouched.
+- `savePlanAtomic()` marshals under `RLock`, writes a temp file in `planPath`'s directory and `os.Rename`s it over `planPath`; if the temp file can't be created or the rename fails (e.g. `device or resource busy` from a Docker single-file bind mount) it falls back to truncate-and-write (`writePlanDirect`) and, via `switchToInPlace`, sets `writeInPlace` so later saves go straight to the in-place write and the reason is logged once. Keep this fallback. Don't add fsync to saves: it made each save take seconds on a real host; `requestSync` hands the flush to the background `syncLoop` instead. After each save `dailyBackup` writes `plan.json.backup-<date>` once a day (newest 7 kept; turned off, logged once, if the folder isn't writable), and `loadPlan` restores the newest valid backup when `plan.json` is empty or unreadable, setting `restoredFrom` so the dashboard shows a restore notice (log instructions, GitHub issue link) until someone closes it (`POST /dismiss-restore-notice`). `saveMu` serializes whole saves (marshal through write): without it, two overlapping in-place writes of different lengths left the longer one's tail after the shorter one (`invalid character '}' after top-level value`). On load, `trimTrailingData` recovers such a file by keeping its first JSON object, backs up the damaged file best-effort as `plan.json.corrupt-<time>` and rewrites it; any other unparseable file still stops startup untouched.
 - Locking pattern used everywhere: `stateMu.Lock()` → mutate → `stateMu.Unlock()` → `savePlanAtomic()`. `savePlanAtomic` takes `RLock` itself, so **never call it while holding `stateMu`** (it will deadlock).
 
 ### Week logic

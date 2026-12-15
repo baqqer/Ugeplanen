@@ -459,7 +459,7 @@ func TestLoggingMiddleware(t *testing.T) {
 
 func TestLoadEmptyPlan(t *testing.T) {
 	// Create an empty test file (representing touch plan.json)
-	testPath := "test_empty_plan.json"
+	testPath := filepath.Join(t.TempDir(), "plan.json")
 	f, err := os.Create(testPath)
 	if err != nil {
 		t.Fatalf("Failed to create empty test file: %v", err)
@@ -602,7 +602,7 @@ func TestResetWeekPreservesAdHoc(t *testing.T) {
 
 func TestSettingsMigration(t *testing.T) {
 	// Create a test file representing a plan.json without layout settings (older schema)
-	testPath := "test_old_settings.json"
+	testPath := filepath.Join(t.TempDir(), "plan.json")
 	content := `{
 		"settings": {
 			"language": "en"
@@ -1690,7 +1690,7 @@ func TestConcurrentDirectSaves(t *testing.T) {
 
 	oldPath := planPath
 	planPath = testPath
-	defer func() { planPath = oldPath; writeInPlace = false }()
+	defer func() { planPath = oldPath; writeInPlace = false; backupsOff = false }()
 	oldOutput := log.Writer()
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(oldOutput)
@@ -1940,7 +1940,7 @@ func TestInPlaceFallbackIsRemembered(t *testing.T) {
 
 	oldPath := planPath
 	planPath = testPath
-	defer func() { planPath = oldPath; writeInPlace = false }()
+	defer func() { planPath = oldPath; writeInPlace = false; backupsOff = false }()
 	var logs bytes.Buffer
 	oldOutput := log.Writer()
 	log.SetOutput(&logs)
@@ -1959,5 +1959,121 @@ func TestInPlaceFallbackIsRemembered(t *testing.T) {
 	}
 	if !writeInPlace {
 		t.Error("expected later saves to write in place")
+	}
+}
+
+func TestDailyBackups(t *testing.T) {
+	dir := t.TempDir()
+	testPath := filepath.Join(dir, "plan.json")
+	oldPath, oldNow := planPath, now
+	planPath = testPath
+	defer func() { planPath, now = oldPath, oldNow }()
+
+	day := time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)
+	now = func() time.Time { return day }
+	if err := loadPlan(); err != nil {
+		t.Fatal(err)
+	}
+	// Ten days with two saves each: one backup per day, only the newest kept.
+	for i := 0; i < 10; i++ {
+		day = time.Date(2026, 12, 1+i, 10, 0, 0, 0, time.Local)
+		for j := 0; j < 2; j++ {
+			if err := savePlanAtomic(); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	backups := listBackups()
+	if len(backups) != backupsKept {
+		t.Fatalf("expected %d backups, got %v", backupsKept, backups)
+	}
+	if !strings.HasSuffix(backups[0], "2026-12-10") || !strings.HasSuffix(backups[len(backups)-1], "2026-12-04") {
+		t.Errorf("expected the newest backups (12-10 to 12-04), got %v", backups)
+	}
+	if leftovers, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(leftovers) != 0 {
+		t.Errorf("expected no temp files left, got %v", leftovers)
+	}
+}
+
+func TestLoadPlanRestoresFromBackup(t *testing.T) {
+	for name, content := range map[string]string{"empty": "", "half written": `{"settings": {"lang`} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			testPath := filepath.Join(dir, "plan.json")
+			oldPath := planPath
+			planPath = testPath
+			defer func() { planPath = oldPath }()
+
+			if err := os.WriteFile(testPath+".backup-2026-12-01", []byte(`{"settings": {"language": "da"}}`), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(testPath+".backup-2026-12-02", []byte(`{"settings": {"language": "en"}}`), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(testPath, []byte(content), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := loadPlan(); err != nil {
+				t.Fatalf("expected loadPlan to restore the backup, got %v", err)
+			}
+			stateMu.RLock()
+			lang := currentState.Settings.Language
+			stateMu.RUnlock()
+			if lang != "en" {
+				t.Errorf("expected the newest backup (language en) to be restored, got %q", lang)
+			}
+			stateMu.Lock()
+			from := restoredFrom
+			restoredFrom = ""
+			stateMu.Unlock()
+			if from != "2026-12-02" {
+				t.Errorf("expected the restore notice to name the 2026-12-02 backup, got %q", from)
+			}
+			var check AppState
+			saved, _ := os.ReadFile(testPath)
+			if err := json.Unmarshal(saved, &check); err != nil || check.Settings.Language != "en" {
+				t.Errorf("expected plan.json rewritten from the backup, got %q (%v)", saved, err)
+			}
+		})
+	}
+}
+
+func TestDashboardRestoreNotice(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": getDayIndex,
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
+	}
+	tmpl, err := parsePage("dashboard.html", funcMap)
+	if err != nil {
+		t.Fatalf("Failed to parse dashboard.html: %v", err)
+	}
+	week := namedWeek("this")
+	for _, lang := range []string{"da", "en"} {
+		td := TemplateData{
+			Language: lang, Trans: translations[lang], CurrentDay: "monday",
+			State: AppState{Settings: Settings{Language: lang}, WeekPlan: week, NextWeekPlan: namedWeek("next")},
+			Weeks: []WeekRenderData{{TargetKey: "current", Title: "x", Plan: week, IsCurrent: true, WeekNum: 40}},
+		}
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, td); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(buf.String(), "restore-notice") {
+			t.Errorf("%s: expected no restore notice without a restore", lang)
+		}
+
+		td.RestoredFrom = formatBackupDate("2026-12-14", lang)
+		buf.Reset()
+		if err := tmpl.Execute(&buf, td); err != nil {
+			t.Fatal(err)
+		}
+		out := buf.String()
+		want := map[string]string{"da": "14. dec 2026", "en": "December 14, 2026"}[lang]
+		for _, s := range []string{`class="restore-notice"`, want, "docker logs ugeplanen", `href="https://github.com/baqqer/Ugeplanen/issues/new"`, ">github.com/baqqer/Ugeplanen/issues</a>", `action="/dismiss-restore-notice"`} {
+			if !strings.Contains(out, s) {
+				t.Errorf("%s: expected the restore notice to contain %q", lang, s)
+			}
+		}
 	}
 }

@@ -41,7 +41,8 @@ Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait
 
 * **Danish and English**: the whole interface is in Danish (default) and English. The language is a setting.
 * **Access log**: every request (pages, API calls and static files) is logged to stdout with client IP, time, method, URI, status and latency in milliseconds (`%.3fms`).
-* **One JSON file**: everything is stored in `plan.json`. If the file is missing or empty, the server creates it with a default plan. Writes are atomic (temporary file and rename). If the rename fails, for example with `device or resource busy` on a single-file bind mount in Docker or Podman, it writes `plan.json` directly instead (mount a folder to avoid this, see [Running with Docker or Podman](#running-with-docker-or-podman)). Saves happen one at a time. If `plan.json` holds a whole plan followed by leftover bytes (a corruption older versions could cause on a single-file bind mount), the server loads the plan, drops the leftover and rewrites the file, keeping a `plan.json.corrupt-<time>` copy when the directory is writable.
+* **One JSON file**: everything is stored in `plan.json`. If the file is missing or empty, the server creates it with a default plan. Writes are atomic (temporary file and rename). If the rename fails, for example with `device or resource busy` on a single-file bind mount in Docker or Podman, it writes `plan.json` directly instead (mount a folder to avoid this, see [Running with Docker or Podman](#running-with-docker-or-podman)). Saves happen one at a time. If `plan.json` holds a whole plan followed by leftover bytes (a corruption older versions could cause on a single-file bind mount), the server loads the plan, drops the leftover and rewrites the file, keeping a `plan.json.corrupt-<time>` copy when the directory is writable. Each save is flushed to disk in the background right after it is written.
+* **Daily backups**: when the folder holding `plan.json` is writable, the server keeps a copy of it once a day as `plan.json.backup-<date>` and keeps the newest 7. If `plan.json` is empty or can't be read at startup and a backup exists, the server restores the newest backup (keeping the damaged file as `plan.json.corrupt-<time>`) and shows a notice on the dashboard with how to get the server log and a link to report the problem on GitHub, until someone closes it. To roll back by hand, stop the server and copy a backup over `plan.json`.
 * **LAN only**: there is no login. Anyone on the local network can use and change the plan, so don't expose it to the internet.
 
 ## Technical Stack
@@ -134,7 +135,7 @@ The image is public, so no login is needed. The server listens on port `9000` in
 
 ### 1. Create the data folder
 
-Everything Ugeplanen stores lives in `plan.json`, so keep it on the host to keep your plans and settings across restarts and updates. The recommended way is to mount a **folder**: Ugeplanen then saves by writing a temporary file next to `plan.json` and swapping it in, so a power cut or a killed container in the middle of a save can never leave a half-written file. Create an empty folder. Ugeplanen creates `plan.json` in it with a default plan on first start:
+Everything Ugeplanen stores lives in `plan.json`, so keep it on the host to keep your plans and settings across restarts and updates. The recommended way is to mount a **folder**: Ugeplanen then saves by writing a temporary file next to `plan.json` and swapping it in, so a power cut or a killed container in the middle of a save can never leave a half-written file. It also keeps the last 7 days of backups in that folder (`plan.json.backup-<date>`) and restores the newest one by itself if `plan.json` is ever empty or broken at startup. Create an empty folder. Ugeplanen creates `plan.json` in it with a default plan on first start:
 
 ```bash
 mkdir -p ~/ugeplanen/data && cd ~/ugeplanen
@@ -186,7 +187,7 @@ docker run -d --name ugeplanen --user "$(id -u):$(id -g)" -p 9000:9000 \
 
 > **Important:** The file must exist on the host *before* you start the container. Otherwise Docker or Podman either refuses to start or creates `plan.json` as a *directory*, and Ugeplanen can't use it.
 
-A single file can't be swapped in, so Ugeplanen writes it in place (the log says `falling back to direct write`). Saves are still queued one at a time, so several devices saving at once are safe, but a crash or power cut in the middle of a save can damage the file.
+A single file can't be swapped in, so Ugeplanen writes it in place (the log says `falling back to direct write`). Saves are still queued one at a time, so several devices saving at once are safe, but a crash or power cut in the middle of a save can damage the file. The server can't keep its daily backups either (the log says so once), so copy `plan.json` somewhere yourself now and then, for example with a nightly `cp` in cron.
 
 To move an existing setup to a folder mount, stop and remove the container, move the file into a folder (`mkdir -p data && mv plan.json data/`) and start the container with the folder mount above. Your data is kept.
 

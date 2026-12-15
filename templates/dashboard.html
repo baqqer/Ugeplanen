@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=38">
+  <link rel="stylesheet" href="/static/css/style.css?v=40">
 </head>
 <body class="dashboard" data-today-key="{{ .TodayKey }}">
   <div class="container">
@@ -37,6 +37,21 @@
         </a>
       </div>
     </header>
+
+    {{ with .RestoredFrom }}
+    <section class="restore-notice" role="alert">
+      <h2>{{ index $.Trans "restore_notice_title" }}</h2>
+      <p>{{ printf (index $.Trans "restore_notice_text") . }}</p>
+      <p>{{ index $.Trans "restore_notice_logs" }}</p>
+      <pre><code>docker logs ugeplanen</code></pre>
+      <p>{{ index $.Trans "restore_notice_issue" }} <a class="restore-notice-link" href="{{ $.IssuesURL }}" target="_blank" rel="noopener">{{ $.IssuesLabel }}</a></p>
+      <div class="restore-notice-actions">
+        <form method="post" action="/dismiss-restore-notice">
+          <button type="submit" class="btn btn-primary">{{ index $.Trans "restore_notice_dismiss" }}</button>
+        </form>
+      </div>
+    </section>
+    {{ end }}
 
 
     {{/* Phones and tablets (body.is-mobile / body.is-tablet) see this instead of the
@@ -86,7 +101,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=38"></script>
+  <script src="/static/js/app.js?v=40"></script>
 </body>
 </html>
 {{ define "daycard" }}

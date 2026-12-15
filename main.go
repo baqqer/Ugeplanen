@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -251,6 +252,10 @@ var (
 	// replaceable by rename, e.g. on a single-file bind mount. Later saves then
 	// write in place straight away instead of retrying a temp file every time.
 	writeInPlace bool
+	// restoredFrom is the date (2006-01-02) of the backup plan.json was
+	// restored from at startup, shown on the dashboard until someone closes
+	// the notice. Empty when there was no restore. Guarded by stateMu.
+	restoredFrom string
 )
 
 func init() {
@@ -294,6 +299,11 @@ var translations = map[string]map[string]string{
 		"day":                        "Dag",
 		"actions":                    "Handlinger",
 		"save_success":               "Ugeplanen blev gemt succesfuldt!",
+		"restore_notice_title":       "Ugeplanen er gendannet fra en sikkerhedskopi",
+		"restore_notice_text":        "plan.json var tom eller beskadiget, da serveren startede, så den er gendannet fra sikkerhedskopien fra %s. Ændringer lavet efter den dag kan mangle.",
+		"restore_notice_logs":        "Hent serverloggen med kommandoen herunder. Bruger du Podman, så skriv podman i stedet for docker. Kører serveren uden container, så kopiér det, den har skrevet i terminalen.",
+		"restore_notice_issue":       "Opret en sag på GitHub, og vedhæft loggen:",
+		"restore_notice_dismiss":     "Luk",
 		"confirm_discard":            "Er du sikker på, at du vil forlade siden? Ulæste ændringer vil gå tabt.",
 		"today":                      "I dag",
 		"apply_template":             "Hent fra skabelon",
@@ -398,6 +408,11 @@ var translations = map[string]map[string]string{
 		"day":                        "Day",
 		"actions":                    "Actions",
 		"save_success":               "Week plan saved successfully!",
+		"restore_notice_title":       "The plan was restored from a backup",
+		"restore_notice_text":        "plan.json was empty or damaged when the server started, so it was restored from the backup from %s. Changes made after that day may be missing.",
+		"restore_notice_logs":        "Get the server log with the command below. With Podman, type podman instead of docker. If the server runs without a container, copy what it printed in its terminal.",
+		"restore_notice_issue":       "Create an issue on GitHub and attach the log:",
+		"restore_notice_dismiss":     "Close",
 		"confirm_discard":            "Are you sure you want to leave? Unsaved changes will be lost.",
 		"today":                      "Today",
 		"apply_template":             "Apply Template",
@@ -477,6 +492,17 @@ func loadPlan() error {
 	defer stateMu.Unlock()
 
 	file, err := os.ReadFile(planPath)
+	restored := false
+	if err == nil && len(bytes.TrimSpace(file)) == 0 {
+		// An empty plan.json is either a new install or a save cut off by a
+		// power cut. A backup means it was in use, so restore that.
+		if name, data, ok := newestValidBackup(); ok {
+			log.Printf("Warning: %s is empty. Restoring it from the backup %s.", planPath, name)
+			file = data
+			restored = true
+			restoredFrom = strings.TrimPrefix(name, backupPrefix())
+		}
+	}
 	if err != nil || len(file) == 0 {
 		if err == nil || os.IsNotExist(err) {
 			// Initialize default plan
@@ -534,18 +560,30 @@ func loadPlan() error {
 		return err
 	}
 
-	repaired := false
+	repaired := restored
 	err = json.Unmarshal(file, &currentState)
 	if err != nil {
 		valid, ok := trimTrailingData(file)
 		if !ok {
-			return err
-		}
-		log.Printf("Warning: %s has %d bytes of leftover data after the plan (%v). Loading the plan and dropping the leftover.", planPath, len(file)-len(valid), err)
-		backupCorruptPlan(file)
-		currentState = AppState{}
-		if err = json.Unmarshal(valid, &currentState); err != nil {
-			return err
+			name, data, found := newestValidBackup()
+			if !found {
+				return err
+			}
+			log.Printf("Warning: %s can't be read (%v). Restoring it from the backup %s.", planPath, err, name)
+			restoredFrom = strings.TrimPrefix(name, backupPrefix())
+			backupCorruptPlan(file)
+			currentState = AppState{}
+			if err = json.Unmarshal(data, &currentState); err != nil {
+				return err
+			}
+			valid = data
+		} else {
+			log.Printf("Warning: %s has %d bytes of leftover data after the plan (%v). Loading the plan and dropping the leftover.", planPath, len(file)-len(valid), err)
+			backupCorruptPlan(file)
+			currentState = AppState{}
+			if err = json.Unmarshal(valid, &currentState); err != nil {
+				return err
+			}
 		}
 		file = valid
 		repaired = true
@@ -695,6 +733,17 @@ func savePlanAtomic() error {
 		return err
 	}
 
+	if err := writePlan(data); err != nil {
+		return err
+	}
+	requestSync()
+	dailyBackup(data)
+	return nil
+}
+
+// writePlan writes data to planPath, through a temp file and rename when it
+// can and in place otherwise. Call it with saveMu held.
+func writePlan(data []byte) error {
 	if writeInPlace {
 		return writePlanDirect(data, nil)
 	}
@@ -717,10 +766,9 @@ func savePlanAtomic() error {
 		tmpFile.Close()
 		return err
 	}
-	if err = tmpFile.Sync(); err != nil {
-		tmpFile.Close()
-		return err
-	}
+	// No fsync here or in writePlanDirect: on some hosts each one took about
+	// two seconds, which made every save slow. syncLoop flushes plan.json to
+	// disk in the background right after the save instead.
 	if err = tmpFile.Close(); err != nil {
 		return err
 	}
@@ -741,6 +789,111 @@ func switchToInPlace(reason string) {
 	log.Printf("Note: %s can't be saved atomically: %s. This is normal when only the file is mounted into a container. Saves now write it in place; mount its folder instead to get atomic saves.", planPath, reason)
 }
 
+// syncRequests asks syncLoop to flush plan.json to disk. It holds at most one
+// request, so a burst of saves costs one flush.
+var syncRequests = make(chan struct{}, 1)
+
+// requestSync asks syncLoop for a flush without waiting for it.
+func requestSync() {
+	select {
+	case syncRequests <- struct{}{}:
+	default:
+	}
+}
+
+// syncLoop flushes plan.json and its folder to disk after each save, in the
+// background so a slow disk doesn't slow saves down. That shrinks the time
+// in which a power cut can lose a save from the kernel's write-back delay
+// (up to about 30 seconds) to the time one flush takes.
+func syncLoop() {
+	for range syncRequests {
+		syncPath(planPath)
+		syncPath(filepath.Dir(planPath))
+	}
+}
+
+func syncPath(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	f.Sync()
+	f.Close()
+}
+
+const backupsKept = 7
+
+// backupsOff is set (under saveMu) once a backup can't be written, e.g. on
+// a single-file bind mount where the folder isn't writable.
+var backupsOff bool
+
+// backupPrefix is the name of plan.json's backups without their date.
+func backupPrefix() string { return planPath + ".backup-" }
+
+// dailyBackup keeps a copy of data as plan.json.backup-<date>, once a day,
+// and removes all but the newest backupsKept copies. It is best effort and
+// gives up for good, logging why once, when the folder isn't writable. Call it
+// with saveMu held.
+func dailyBackup(data []byte) {
+	if backupsOff {
+		return
+	}
+	name := backupPrefix() + now().Format("2006-01-02")
+	if _, err := os.Stat(name); err == nil {
+		return
+	}
+	// Write through a temp name so a backup is never half written.
+	tmp := name + ".tmp"
+	err := os.WriteFile(tmp, data, 0644)
+	if err == nil {
+		err = os.Rename(tmp, name)
+	}
+	if err != nil {
+		os.Remove(tmp)
+		backupsOff = true
+		log.Printf("Note: can't keep daily backups next to %s (%v). This is normal when only the file is mounted into a container; mount its folder instead to get backups.", planPath, err)
+		return
+	}
+	backups := listBackups()
+	for i := backupsKept; i < len(backups); i++ {
+		os.Remove(backups[i])
+	}
+}
+
+// takeDailyBackup makes today's backup of the current state, if there is none.
+func takeDailyBackup() {
+	saveMu.Lock()
+	defer saveMu.Unlock()
+	stateMu.RLock()
+	data, err := json.MarshalIndent(currentState, "", "  ")
+	stateMu.RUnlock()
+	if err == nil {
+		dailyBackup(data)
+	}
+}
+
+// listBackups returns plan.json's backups, newest first.
+func listBackups() []string {
+	backups, _ := filepath.Glob(backupPrefix() + "????-??-??")
+	sort.Sort(sort.Reverse(sort.StringSlice(backups)))
+	return backups
+}
+
+// newestValidBackup returns the newest backup that holds a JSON object.
+func newestValidBackup() (name string, data []byte, ok bool) {
+	for _, b := range listBackups() {
+		data, err := os.ReadFile(b)
+		if err != nil {
+			continue
+		}
+		var probe map[string]json.RawMessage
+		if json.Unmarshal(data, &probe) == nil {
+			return b, data, true
+		}
+	}
+	return "", nil, false
+}
+
 // writePlanDirect truncates and writes data to planPath in place. It is the
 // fallback when an atomic temp-file rename is not possible. cause is the error
 // that forced the fallback and is included in any returned error.
@@ -755,10 +908,6 @@ func writePlanDirect(data []byte, cause error) error {
 	if _, err = f.Write(data); err != nil {
 		f.Close()
 		return fmt.Errorf("direct write fallback write failed: %v (original error: %v)", err, cause)
-	}
-	if err = f.Sync(); err != nil {
-		f.Close()
-		return fmt.Errorf("direct write fallback sync failed: %v (original error: %v)", err, cause)
 	}
 	if err = f.Close(); err != nil {
 		return fmt.Errorf("direct write fallback close failed: %v (original error: %v)", err, cause)
@@ -1195,6 +1344,29 @@ type TemplateData struct {
 	CurrentDay     string
 	CurrentWeekNum int
 	Weeks          []WeekRenderData
+	// RestoredFrom is the date of the backup plan.json was restored from at
+	// startup, formatted for Language; empty when there is nothing to show.
+	RestoredFrom string
+}
+
+// IssuesURL is where users report problems, linked from the restore notice.
+func (TemplateData) IssuesURL() string { return repoURL + "/issues/new" }
+
+// IssuesLabel is IssuesURL as readable link text, without "https://".
+func (d TemplateData) IssuesLabel() string {
+	return strings.TrimPrefix(repoURL, "https://") + "/issues"
+}
+
+// formatBackupDate formats a backup's 2006-01-02 date for lang.
+func formatBackupDate(date, lang string) string {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+	if lang == "en" {
+		return t.Format("January 2, 2006")
+	}
+	return fmt.Sprintf("%d. %s %d", t.Day(), daMonths[t.Month()-1], t.Year())
 }
 
 // TaskColors lists the task colors for templates, in the order they are offered.
@@ -1318,7 +1490,17 @@ func getTemplateData() TemplateData {
 		CurrentDay:     currentDay,
 		CurrentWeekNum: weekNum,
 		Weeks:          weeks,
+		RestoredFrom:   formatRestoredFrom(lang),
 	}
+}
+
+// formatRestoredFrom returns restoredFrom formatted for lang. Call it with
+// stateMu held.
+func formatRestoredFrom(lang string) string {
+	if restoredFrom == "" {
+		return ""
+	}
+	return formatBackupDate(restoredFrom, lang)
 }
 
 var daMonths = []string{"jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"}
@@ -1796,6 +1978,8 @@ func main() {
 	if err := loadPlan(); err != nil {
 		log.Fatalf("Error loading plan database: %v", err)
 	}
+	go syncLoop()
+	takeDailyBackup()
 	// Catch up on missed weeks and drop stale ad-hoc tasks right away.
 	checkWeekTransition()
 
@@ -1944,6 +2128,18 @@ func main() {
 	})
 
 	// API: Save layout and application settings
+	// Closes the dashboard's restore notice (a plain form post, then back to "/").
+	http.HandleFunc("/dismiss-restore-notice", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		stateMu.Lock()
+		restoredFrom = ""
+		stateMu.Unlock()
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
+
 	http.HandleFunc("/api/save", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

@@ -350,15 +350,11 @@ body.is-tablet .week-section {
   color: var(--text-primary);
 }
 
-/* The days on screen: a blue outline, no fill */
+/* The days on screen: a blue outline, no fill, and the page's own text color */
 .swipe-day-tab.is-active {
   border-color: var(--primary);
   box-shadow: inset 0 0 0 1px var(--primary);
-  color: var(--primary);
-}
-
-.swipe-day-tab.is-active .swipe-day-tab-date {
-  color: var(--primary);
+  color: var(--text-primary);
 }
 
 /* position: relative keeps absolutely positioned bits inside the cards (such as

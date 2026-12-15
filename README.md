@@ -41,7 +41,7 @@ Ugeplanen is made for a tablet first (a wall-mounted or kitchen tablet, portrait
 
 * **Danish and English**: the whole interface is in Danish (default) and English. The language is a setting.
 * **Access log**: every request (pages, API calls and static files) is logged to stdout with client IP, time, method, URI, status and latency in milliseconds (`%.3fms`).
-* **One JSON file**: everything is stored in `plan.json`. If the file is missing or empty, the server creates it with a default plan. Writes are atomic (temporary file and rename). If the rename fails, for example with `device or resource busy` on a single-file bind mount in Docker or Podman, it writes `plan.json` directly instead. Saves happen one at a time. If `plan.json` holds a whole plan followed by leftover bytes (a corruption older versions could cause on a single-file bind mount), the server loads the plan, drops the leftover and rewrites the file, keeping a `plan.json.corrupt-<time>` copy when the directory is writable.
+* **One JSON file**: everything is stored in `plan.json`. If the file is missing or empty, the server creates it with a default plan. Writes are atomic (temporary file and rename). If the rename fails, for example with `device or resource busy` on a single-file bind mount in Docker or Podman, it writes `plan.json` directly instead (mount a folder to avoid this, see [Running with Docker or Podman](#running-with-docker-or-podman)). Saves happen one at a time. If `plan.json` holds a whole plan followed by leftover bytes (a corruption older versions could cause on a single-file bind mount), the server loads the plan, drops the leftover and rewrites the file, keeping a `plan.json.corrupt-<time>` copy when the directory is writable.
 * **LAN only**: there is no login. Anyone on the local network can use and change the plan, so don't expose it to the internet.
 
 ## Technical Stack
@@ -130,22 +130,19 @@ ghcr.io/baqqer/ugeplanen
 
 Release tags are only published when a version tag (`vX.Y.Z`) is pushed. The `dev`, `*-dev.N` and `sha-*` tags are built automatically every time `main` passes CI, so they let you try changes before the next release. Stick with `latest` for everyday use.
 
-The image is public, so no login is needed. The server listens on port `9000` inside the container and keeps all its data in `/app/plan.json`.
+The image is public, so no login is needed. The server listens on port `9000` inside the container and keeps all its data in one file, `plan.json`. By default that is `/app/plan.json`; set `PLAN_PATH` to put it somewhere else.
 
-### 1. Create the data file
+### 1. Create the data folder
 
-Everything Ugeplanen stores lives in `plan.json`, so mount it from the host to keep your plans and settings across restarts and updates. Create an empty file first. Ugeplanen fills it with a default plan on first start:
+Everything Ugeplanen stores lives in `plan.json`, so keep it on the host to keep your plans and settings across restarts and updates. The recommended way is to mount a **folder**: Ugeplanen then saves by writing a temporary file next to `plan.json` and swapping it in, so a power cut or a killed container in the middle of a save can never leave a half-written file. Create an empty folder. Ugeplanen creates `plan.json` in it with a default plan on first start:
 
 ```bash
-mkdir -p ~/ugeplanen && cd ~/ugeplanen
-touch plan.json
+mkdir -p ~/ugeplanen/data && cd ~/ugeplanen
 ```
-
-> **Important:** The file must exist on the host *before* you start the container. Otherwise Docker or Podman either refuses to start or creates `plan.json` as a *directory*, and Ugeplanen can't use it.
 
 ### 2. Start the container
 
-The container runs as a non-root user, so it must run with your own user ID to be allowed to write the `plan.json` you just created. Without this the container stops right away with `permission denied`.
+The container runs as a non-root user, so it must run with your own user ID to be allowed to write to the folder you just created. Without this the container stops right away with `permission denied`.
 
 **Using Docker:**
 ```bash
@@ -153,7 +150,8 @@ docker run -d \
   --name ugeplanen \
   --user "$(id -u):$(id -g)" \
   -p 9000:9000 \
-  -v "$(pwd)/plan.json:/app/plan.json" \
+  -e PLAN_PATH=/data/plan.json \
+  -v "$(pwd)/data:/data" \
   --restart unless-stopped \
   ghcr.io/baqqer/ugeplanen:latest
 ```
@@ -164,14 +162,33 @@ podman run -d \
   --name ugeplanen \
   --userns=keep-id \
   -p 9000:9000 \
-  -v "$(pwd)/plan.json:/app/plan.json:Z" \
+  -e PLAN_PATH=/data/plan.json \
+  -v "$(pwd)/data:/data:Z" \
   --restart always \
   ghcr.io/baqqer/ugeplanen:latest
 ```
 
 * `--userns=keep-id` maps your host user into the container and runs Ugeplanen as you, so it can write `plan.json`. If you run Podman as root, use `--user "$(id -u):$(id -g)"` instead, as with Docker.
-* `:Z` relabels the file for SELinux (Fedora, CentOS, RHEL). It is harmless on systems without SELinux.
+* `:Z` relabels the folder for SELinux (Fedora, CentOS, RHEL). It is harmless on systems without SELinux.
 * Podman has no always-running daemon, so to start Ugeplanen again after a reboot, enable Podman's restart service once with `systemctl --user enable podman-restart.service`. It starts every container that has `--restart always`. A [Quadlet](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html) `.container` file is the alternative if you prefer managing it as a systemd service.
+
+#### Alternative: mount only the file
+
+Mounting just `plan.json` is also supported. Create the file first, then mount it at `/app/plan.json` and leave out `PLAN_PATH`:
+
+```bash
+mkdir -p ~/ugeplanen && cd ~/ugeplanen
+touch plan.json
+docker run -d --name ugeplanen --user "$(id -u):$(id -g)" -p 9000:9000 \
+  -v "$(pwd)/plan.json:/app/plan.json" --restart unless-stopped \
+  ghcr.io/baqqer/ugeplanen:latest
+```
+
+> **Important:** The file must exist on the host *before* you start the container. Otherwise Docker or Podman either refuses to start or creates `plan.json` as a *directory*, and Ugeplanen can't use it.
+
+A single file can't be swapped in, so Ugeplanen writes it in place (the log says `falling back to direct write`). Saves are still queued one at a time, so several devices saving at once are safe, but a crash or power cut in the middle of a save can damage the file.
+
+To move an existing setup to a folder mount, stop and remove the container, move the file into a folder (`mkdir -p data && mv plan.json data/`) and start the container with the folder mount above. Your data is kept.
 
 Then open `http://localhost:9000`, or `http://<host-ip>:9000` from other devices on your network. Use `-p 8080:9000` to serve it on another host port.
 

@@ -1416,6 +1416,46 @@ select.input-color:focus {
   top: 50%;
   transform: translateY(-50%);
 }
+/* Restore notice: shown on the dashboard after plan.json was restored from a backup */
+.restore-notice {
+  margin: 0 0 1.25rem;
+  padding: 1rem 1.25rem;
+  background: var(--bg-card);
+  border: 1px solid var(--color-yellow);
+  border-left-width: 6px;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.restore-notice h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.restore-notice p {
+  margin: 0 0 0.5rem;
+  color: var(--text-primary);
+}
+
+.restore-notice pre {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+}
+
+.restore-notice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.restore-notice-actions form {
+  margin: 0;
+}
+
 /* Toast Notification */
 .toast {
   position: fixed;

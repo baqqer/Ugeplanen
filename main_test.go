@@ -2022,11 +2022,58 @@ func TestLoadPlanRestoresFromBackup(t *testing.T) {
 			if lang != "en" {
 				t.Errorf("expected the newest backup (language en) to be restored, got %q", lang)
 			}
+			stateMu.Lock()
+			from := restoredFrom
+			restoredFrom = ""
+			stateMu.Unlock()
+			if from != "2026-12-02" {
+				t.Errorf("expected the restore notice to name the 2026-12-02 backup, got %q", from)
+			}
 			var check AppState
 			saved, _ := os.ReadFile(testPath)
 			if err := json.Unmarshal(saved, &check); err != nil || check.Settings.Language != "en" {
 				t.Errorf("expected plan.json rewritten from the backup, got %q (%v)", saved, err)
 			}
 		})
+	}
+}
+
+func TestDashboardRestoreNotice(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": getDayIndex,
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "1. jan" },
+	}
+	tmpl, err := parsePage("dashboard.html", funcMap)
+	if err != nil {
+		t.Fatalf("Failed to parse dashboard.html: %v", err)
+	}
+	week := namedWeek("this")
+	for _, lang := range []string{"da", "en"} {
+		td := TemplateData{
+			Language: lang, Trans: translations[lang], CurrentDay: "monday",
+			State: AppState{Settings: Settings{Language: lang}, WeekPlan: week, NextWeekPlan: namedWeek("next")},
+			Weeks: []WeekRenderData{{TargetKey: "current", Title: "x", Plan: week, IsCurrent: true, WeekNum: 40}},
+		}
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, td); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(buf.String(), "restore-notice") {
+			t.Errorf("%s: expected no restore notice without a restore", lang)
+		}
+
+		td.RestoredFrom = formatBackupDate("2026-12-14", lang)
+		buf.Reset()
+		if err := tmpl.Execute(&buf, td); err != nil {
+			t.Fatal(err)
+		}
+		out := buf.String()
+		want := map[string]string{"da": "14. dec 2026", "en": "December 14, 2026"}[lang]
+		for _, s := range []string{`class="restore-notice"`, want, "docker logs ugeplanen", `href="https://github.com/baqqer/Ugeplanen/issues/new"`, `action="/dismiss-restore-notice"`} {
+			if !strings.Contains(out, s) {
+				t.Errorf("%s: expected the restore notice to contain %q", lang, s)
+			}
+		}
 	}
 }

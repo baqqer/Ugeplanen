@@ -252,6 +252,10 @@ var (
 	// replaceable by rename, e.g. on a single-file bind mount. Later saves then
 	// write in place straight away instead of retrying a temp file every time.
 	writeInPlace bool
+	// restoredFrom is the date (2006-01-02) of the backup plan.json was
+	// restored from at startup, shown on the dashboard until someone closes
+	// the notice. Empty when there was no restore. Guarded by stateMu.
+	restoredFrom string
 )
 
 func init() {
@@ -295,6 +299,11 @@ var translations = map[string]map[string]string{
 		"day":                        "Dag",
 		"actions":                    "Handlinger",
 		"save_success":               "Ugeplanen blev gemt succesfuldt!",
+		"restore_notice_title":       "Planen er gendannet fra en sikkerhedskopi",
+		"restore_notice_text":        "plan.json var tom eller beskadiget, da serveren startede, så den er gendannet fra sikkerhedskopien fra %s. Ændringer lavet efter den dag kan mangle.",
+		"restore_notice_logs":        "Hent serverloggen med kommandoen herunder. Bruger du Podman, så skriv podman i stedet for docker. Kører serveren uden container, så kopiér det, den har skrevet i terminalen.",
+		"restore_notice_issue":       "Opret en sag på GitHub, og vedhæft loggen",
+		"restore_notice_dismiss":     "Luk",
 		"confirm_discard":            "Er du sikker på, at du vil forlade siden? Ulæste ændringer vil gå tabt.",
 		"today":                      "I dag",
 		"apply_template":             "Hent fra skabelon",
@@ -399,6 +408,11 @@ var translations = map[string]map[string]string{
 		"day":                        "Day",
 		"actions":                    "Actions",
 		"save_success":               "Week plan saved successfully!",
+		"restore_notice_title":       "The plan was restored from a backup",
+		"restore_notice_text":        "plan.json was empty or damaged when the server started, so it was restored from the backup from %s. Changes made after that day may be missing.",
+		"restore_notice_logs":        "Get the server log with the command below. With Podman, type podman instead of docker. If the server runs without a container, copy what it printed in its terminal.",
+		"restore_notice_issue":       "Create an issue on GitHub and attach the log",
+		"restore_notice_dismiss":     "Close",
 		"confirm_discard":            "Are you sure you want to leave? Unsaved changes will be lost.",
 		"today":                      "Today",
 		"apply_template":             "Apply Template",
@@ -486,6 +500,7 @@ func loadPlan() error {
 			log.Printf("Warning: %s is empty. Restoring it from the backup %s.", planPath, name)
 			file = data
 			restored = true
+			restoredFrom = strings.TrimPrefix(name, backupPrefix())
 		}
 	}
 	if err != nil || len(file) == 0 {
@@ -555,6 +570,7 @@ func loadPlan() error {
 				return err
 			}
 			log.Printf("Warning: %s can't be read (%v). Restoring it from the backup %s.", planPath, err, name)
+			restoredFrom = strings.TrimPrefix(name, backupPrefix())
 			backupCorruptPlan(file)
 			currentState = AppState{}
 			if err = json.Unmarshal(data, &currentState); err != nil {
@@ -1328,6 +1344,24 @@ type TemplateData struct {
 	CurrentDay     string
 	CurrentWeekNum int
 	Weeks          []WeekRenderData
+	// RestoredFrom is the date of the backup plan.json was restored from at
+	// startup, formatted for Language; empty when there is nothing to show.
+	RestoredFrom string
+}
+
+// IssuesURL is where users report problems, linked from the restore notice.
+func (TemplateData) IssuesURL() string { return repoURL + "/issues/new" }
+
+// formatBackupDate formats a backup's 2006-01-02 date for lang.
+func formatBackupDate(date, lang string) string {
+	t, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+	if lang == "en" {
+		return t.Format("January 2, 2006")
+	}
+	return fmt.Sprintf("%d. %s %d", t.Day(), daMonths[t.Month()-1], t.Year())
 }
 
 // TaskColors lists the task colors for templates, in the order they are offered.
@@ -1451,7 +1485,17 @@ func getTemplateData() TemplateData {
 		CurrentDay:     currentDay,
 		CurrentWeekNum: weekNum,
 		Weeks:          weeks,
+		RestoredFrom:   formatRestoredFrom(lang),
 	}
+}
+
+// formatRestoredFrom returns restoredFrom formatted for lang. Call it with
+// stateMu held.
+func formatRestoredFrom(lang string) string {
+	if restoredFrom == "" {
+		return ""
+	}
+	return formatBackupDate(restoredFrom, lang)
 }
 
 var daMonths = []string{"jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"}
@@ -2079,6 +2123,18 @@ func main() {
 	})
 
 	// API: Save layout and application settings
+	// Closes the dashboard's restore notice (a plain form post, then back to "/").
+	http.HandleFunc("/dismiss-restore-notice", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		stateMu.Lock()
+		restoredFrom = ""
+		stateMu.Unlock()
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
+
 	http.HandleFunc("/api/save", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)

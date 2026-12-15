@@ -8,3 +8,7 @@ ugeplanen.test
 
 # macOS system files
 .DS_Store
+
+# Backups and damaged copies the server keeps next to plan.json
+plan.json.backup-*
+plan.json.corrupt-*

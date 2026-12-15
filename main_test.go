@@ -2070,7 +2070,7 @@ func TestDashboardRestoreNotice(t *testing.T) {
 		}
 		out := buf.String()
 		want := map[string]string{"da": "14. dec 2026", "en": "December 14, 2026"}[lang]
-		for _, s := range []string{`class="restore-notice"`, want, "docker logs ugeplanen", `href="https://github.com/baqqer/Ugeplanen/issues/new"`, ">github.com/baqqer/Ugeplanen/issues</a>", `action="/dismiss-restore-notice"`} {
+		for _, s := range []string{`class="restore-notice"`, want, translations[lang]["restore_notice_causes"], translations[lang]["restore_notice_issue"], "docker logs ugeplanen", `href="https://github.com/baqqer/Ugeplanen/issues/new"`, ">github.com/baqqer/Ugeplanen/issues</a>", `action="/dismiss-restore-notice"`} {
 			if !strings.Contains(out, s) {
 				t.Errorf("%s: expected the restore notice to contain %q", lang, s)
 			}

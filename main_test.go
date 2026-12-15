@@ -170,6 +170,9 @@ func TestTemplates(t *testing.T) {
 	if strings.Contains(outSettings, `<select id="settings-mobile-layout"`) {
 		t.Error("expected no phone layout control on the settings page")
 	}
+	if !strings.Contains(outSettings, translations["da"]["auto_reset_week_hint"]) {
+		t.Error("expected the settings page to explain the automatic weekly reset")
+	}
 }
 
 func TestTouchSettingsRemoved(t *testing.T) {

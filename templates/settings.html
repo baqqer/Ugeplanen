@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "settings" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=24">
+  <link rel="stylesheet" href="/static/css/style.css?v=25">
 </head>
 <body class="edit-page settings-page">
   <div class="container">
@@ -79,6 +79,7 @@
             <span class="checkmark"></span>
             {{ index .Trans "auto_reset_week_label" }}
           </label>
+          <p class="settings-hint settings-check-hint">{{ index .Trans "auto_reset_week_hint" }}</p>
         </div>
       </section>
 
@@ -148,6 +149,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=24"></script>
+  <script src="/static/js/app.js?v=25"></script>
 </body>
 </html>

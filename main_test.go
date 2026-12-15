@@ -2073,7 +2073,7 @@ func TestDashboardRestoreNotice(t *testing.T) {
 		if strings.Contains(out, "docker") || strings.Contains(out, "podman") {
 			t.Errorf("%s: expected the restore notice not to name docker or podman", lang)
 		}
-		for _, s := range []string{`class="restore-notice"`, want, translations[lang]["restore_notice_causes"], translations[lang]["restore_notice_issue"], translations[lang]["restore_notice_logs"], `href="https://github.com/baqqer/Ugeplanen/issues/new"`, ">github.com/baqqer/Ugeplanen/issues</a>", `action="/dismiss-restore-notice"`} {
+		for _, s := range []string{`class="restore-notice"`, want, translations[lang]["restore_notice_causes"], translations[lang]["restore_notice_issue"], `href="https://github.com/baqqer/Ugeplanen/issues/new"`, ">github.com/baqqer/Ugeplanen/issues</a>", `action="/dismiss-restore-notice"`} {
 			if !strings.Contains(out, s) {
 				t.Errorf("%s: expected the restore notice to contain %q", lang, s)
 			}

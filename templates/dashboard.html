@@ -43,7 +43,8 @@
       <h2>{{ index $.Trans "restore_notice_title" }}</h2>
       <p>{{ printf (index $.Trans "restore_notice_text") . }}</p>
       <p>{{ index $.Trans "restore_notice_causes" }}</p>
-      <p>{{ index $.Trans "restore_notice_issue" }} <a class="restore-notice-link" href="{{ $.IssuesURL }}" target="_blank" rel="noopener">{{ $.IssuesLabel }}</a>. {{ index $.Trans "restore_notice_logs" }}</p>
+      <p>{{ index $.Trans "restore_notice_issue" }}<br>
+        <a class="restore-notice-link" href="{{ $.IssuesURL }}" target="_blank" rel="noopener">{{ $.IssuesLabel }}</a></p>
       <div class="restore-notice-actions">
         <form method="post" action="/dismiss-restore-notice">
           <button type="submit" class="btn btn-primary">{{ index $.Trans "restore_notice_dismiss" }}</button>

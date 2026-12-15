@@ -1638,3 +1638,46 @@ func TestConcurrentDirectSaves(t *testing.T) {
 		t.Fatalf("expected plan.json to stay valid JSON after concurrent saves, got %v", err)
 	}
 }
+
+func TestLoadNormalizesStoredTimes(t *testing.T) {
+	testPath := filepath.Join(t.TempDir(), "plan.json")
+	content := `{
+		"settings": {"language": "da"},
+		"week_plan": {"tuesday": {"tasks": [
+			{"id": "a", "title": "Hjl", "time": "06:26"},
+			{"id": "b", "title": "Børste tænder", "time": "0645"},
+			{"id": "c", "title": "Morgen", "time": "5"},
+			{"id": "d", "title": "Odd", "time": "nu"}
+		]}},
+		"template_plan": {"tuesday": {"tasks": [
+			{"id": "t1", "title": "Børste tænder", "time": "0645"}
+		]}}
+	}`
+	if err := os.WriteFile(testPath, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+	oldPath := planPath
+	planPath = testPath
+	defer func() { planPath = oldPath }()
+
+	if err := loadPlan(); err != nil {
+		t.Fatalf("loadPlan: %v", err)
+	}
+	stateMu.RLock()
+	defer stateMu.RUnlock()
+
+	var got []string
+	for _, task := range currentState.WeekPlan.Tuesday.Tasks {
+		got = append(got, task.ID+"="+task.Time)
+	}
+	want := []string{"c=05:00", "a=06:26", "b=06:45", "d=nu"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("week times = %v, want %v", got, want)
+	}
+	if tpl := currentState.TemplatePlan.Tuesday.Tasks[0].Time; tpl != "06:45" {
+		t.Errorf("template time = %q, want 06:45", tpl)
+	}
+	if id := currentState.WeekPlan.Tuesday.Tasks[2].TemplateID; id != "t1" {
+		t.Errorf("week copy linked to %q, want t1", id)
+	}
+}

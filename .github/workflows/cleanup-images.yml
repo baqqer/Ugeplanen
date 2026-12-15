@@ -4,7 +4,7 @@ name: Clean up images
 #
 # Every week (and when started by hand) it deletes dev builds from main
 # (tags <version>-dev.<PR>.<build>, the older <version>-dev.<n> and
-# sha-<short sha>, see dev-image.yml) except the newest 10, plus
+# sha-<short sha>, see dev-image.yml) except the newest 5, plus
 # untagged versions left behind by moved tags. It never
 # deletes :dev, :latest or a release tag (e.g. 0.0.4, 0.0).
 #
@@ -49,6 +49,6 @@ jobs:
           # quantifier on a group that holds one, so no (\.\d+)?.
           delete-tags: '^(\d+\.\d+\.\d+-dev\.\d+|\d+\.\d+\.\d+-dev\.\d+\.\d+|sha-[0-9a-f]+)$'
           exclude-tags: '^(dev|latest|\d+\.\d+|\d+\.\d+\.\d+)$'
-          keep-n-tagged: 10
+          keep-n-tagged: 5
           delete-untagged: true
           dry-run: ${{ env.DRY_RUN }}

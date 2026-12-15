@@ -7,10 +7,15 @@ A self-hosted week planner for the family tablet. The name is Danish for "the we
 
 Each day has a short list of small tasks: make the bed, feed the cat, homework, read for 20 minutes. Tap a task when it's done and it turns green. It is not a calendar. There are no appointments or reminders, just a checklist for each day that the kids (or you) tick off on a tablet in the kitchen or on the wall.
 
+> [!WARNING]
+> Ugeplanen is made for a small home network or homelab. It keeps one shared plan in a single `plan.json` file. There are no user accounts, no login and no separate plans per person or household, so anyone who can reach it can see and change everything. Never expose it to the internet.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/tablet-dark.png">
-  <img src="docs/screenshots/tablet-light.png" alt="Ugeplanen on an iPad">
+  <img src="docs/screenshots/tablet-light.png" alt="Tablet view">
 </picture>
+
+*Tablet view (iPad, landscape)*
 
 ## What you get
 
@@ -23,14 +28,18 @@ Each day has a short list of small tasks: make the bed, feed the cat, homework, 
 - No accounts and no login. Anyone on your LAN can use it.
 
 <p>
-  <img src="docs/screenshots/phone-light.png" alt="Phone, light theme" width="32%">
-  <img src="docs/screenshots/phone-dark.png" alt="Phone, dark theme" width="32%">
+  <img src="docs/screenshots/phone-light.png" alt="Mobile view, light theme" width="32%">
+  <img src="docs/screenshots/phone-dark.png" alt="Mobile view, dark theme" width="32%">
 </p>
+
+*Mobile view (iPhone), light and dark theme*
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/desktop-dark.png">
-  <img src="docs/screenshots/desktop-light.png" alt="Ugeplanen in a desktop browser">
+  <img src="docs/screenshots/desktop-light.png" alt="Desktop view">
 </picture>
+
+*Desktop view*
 
 ## Run it with Docker
 
@@ -115,7 +124,7 @@ Everything is in `plan.json`. When it sits in a folder you mount, Ugeplanen also
 
 The file format is described in [docs/plan-json.md](docs/plan-json.md).
 
-Ugeplanen has no login, so keep it on your LAN and don't expose it to the internet.
+Ugeplanen has no login, so keep it on your LAN (see the warning at the top).
 
 ## Known issues / TODO
 

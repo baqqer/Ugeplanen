@@ -1021,13 +1021,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const saveSettingsBtn = document.getElementById('btn-save-settings');
     if (saveSettingsBtn) {
       const settingsFields = [
-        'settings-language', 'settings-desktop-layout', 'settings-mobile-layout',
+        'settings-language', 'settings-theme', 'settings-desktop-layout', 'settings-mobile-layout',
         'settings-show-passed-days', 'settings-highlight-today', 'settings-show-dates', 
         'settings-show-week-number',
         'settings-days-shown', 'settings-widgets-include-adhoc',
         'settings-motivation-enabled', 'settings-motivation-mode', 'settings-motivation-messages'
       ];
       document.querySelectorAll('.settings-widget').forEach(el => el.addEventListener('change', markDirty));
+
+      // Preview the chosen theme right away; Save keeps it, leaving reverts it.
+      const themeSelect = document.getElementById('settings-theme');
+      if (themeSelect) {
+        themeSelect.addEventListener('change', () => {
+          document.documentElement.dataset.theme = themeSelect.value;
+        });
+      }
       
       settingsFields.forEach(id => {
         const el = document.getElementById(id);
@@ -1047,6 +1055,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const payload = {
           language: language,
+          theme: document.getElementById('settings-theme').value,
           desktop_layout: desktopLayout,
           mobile_layout: mobileLayout,
           show_passed_days: showPassedDays,

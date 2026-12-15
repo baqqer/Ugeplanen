@@ -114,6 +114,7 @@ func (wp WeekPlan) Days() []DayWithKey {
 // Settings stores user configuration like language and layouts.
 type Settings struct {
 	Language       string `json:"language"`         // "da" or "en"
+	Theme          string `json:"theme"`            // "auto" (follow the device), "light" or "dark"
 	DesktopLayout  string `json:"desktop_layout"`   // "horizontal" or "vertical"
 	MobileLayout   string `json:"mobile_layout"`    // "horizontal" or "vertical"; unused since phones and tablets got the swipe view, kept so old files round-trip
 	ShowPassedDays bool   `json:"show_passed_days"` // true or false
@@ -280,6 +281,10 @@ var translations = map[string]map[string]string{
 		"no_tasks":                   "Ingen opgaver for denne dag.",
 		"toggle_lang":                "English",
 		"language_label":             "Sprog",
+		"theme_label":                "Farvetema",
+		"theme_auto":                 "Automatisk (følg enheden)",
+		"theme_light":                "Lyst",
+		"theme_dark":                 "Mørkt",
 		"other_lang_code":            "en",
 		"day":                        "Dag",
 		"actions":                    "Handlinger",
@@ -380,6 +385,10 @@ var translations = map[string]map[string]string{
 		"no_tasks":                   "No tasks for this day.",
 		"toggle_lang":                "Dansk",
 		"language_label":             "Language",
+		"theme_label":                "Color theme",
+		"theme_auto":                 "Automatic (follow the device)",
+		"theme_light":                "Light",
+		"theme_dark":                 "Dark",
 		"other_lang_code":            "da",
 		"day":                        "Day",
 		"actions":                    "Actions",
@@ -470,6 +479,7 @@ func loadPlan() error {
 			currentState = AppState{
 				Settings: Settings{
 					Language:            "da",
+					Theme:               "auto",
 					DesktopLayout:       "horizontal",
 					MobileLayout:        "vertical",
 					ShowPassedDays:      true,
@@ -540,6 +550,7 @@ func loadPlan() error {
 	if currentState.Settings.Language == "" {
 		currentState.Settings.Language = "da"
 	}
+	currentState.Settings.Theme = normalizeTheme(currentState.Settings.Theme)
 	if currentState.Settings.DesktopLayout == "" {
 		currentState.Settings.DesktopLayout = "horizontal"
 	}
@@ -1450,6 +1461,16 @@ const (
 	maxMotivationLen      = 140
 )
 
+// normalizeTheme keeps Theme to "light", "dark" or "auto" (the default, which
+// follows the device's light/dark setting).
+func normalizeTheme(theme string) string {
+	switch theme {
+	case "light", "dark":
+		return theme
+	}
+	return "auto"
+}
+
 // normalizeMotivationMode returns "own" or, for anything else, "mix".
 func normalizeMotivationMode(mode string) string {
 	if mode == "own" {
@@ -1899,6 +1920,7 @@ func main() {
 			return
 		}
 
+		req.Theme = normalizeTheme(req.Theme)
 		req.DaysShown = clampDaysShown(req.DaysShown)
 		req.CompletionWidgets = normalizeCompletionWidgets(req.CompletionWidgets)
 		req.MotivationMode = normalizeMotivationMode(req.MotivationMode)

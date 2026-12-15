@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="{{ .Language }}">
+<html lang="{{ .Language }}" data-theme="{{ .State.Settings.Theme }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "settings" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=34">
+  <link rel="stylesheet" href="/static/css/style.css?v=35">
 </head>
 <body class="edit-page settings-page">
   <div class="container">
@@ -22,6 +22,17 @@
           <select id="settings-language" class="input-color" aria-label="{{ index .Trans "language_label" }}">
             <option value="da" {{ if eq .State.Settings.Language "da" }}selected{{ end }}>Dansk</option>
             <option value="en" {{ if eq .State.Settings.Language "en" }}selected{{ end }}>English</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <h2>{{ index .Trans "theme_label" }}</h2>
+        <div class="settings-field">
+          <select id="settings-theme" class="input-color" aria-label="{{ index .Trans "theme_label" }}">
+            <option value="auto" {{ if eq .State.Settings.Theme "auto" }}selected{{ end }}>{{ index .Trans "theme_auto" }}</option>
+            <option value="light" {{ if eq .State.Settings.Theme "light" }}selected{{ end }}>{{ index .Trans "theme_light" }}</option>
+            <option value="dark" {{ if eq .State.Settings.Theme "dark" }}selected{{ end }}>{{ index .Trans "theme_dark" }}</option>
           </select>
         </div>
       </section>
@@ -143,6 +154,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=34"></script>
+  <script src="/static/js/app.js?v=35"></script>
 </body>
 </html>

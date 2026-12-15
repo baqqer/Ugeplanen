@@ -950,6 +950,46 @@ func TestDashboardDaysShownRendering(t *testing.T) {
 	}
 }
 
+// With ShowPassedDays on, the swipe view puts this week's days before today
+// first, and the "Today" tab stays on today.
+func TestSwipeDaysPassedDays(t *testing.T) {
+	td := TemplateData{
+		Language:   "da",
+		Trans:      translations["da"],
+		CurrentDay: "wednesday",
+		State: AppState{
+			Settings:     Settings{Language: "da", ShowPassedDays: true},
+			WeekPlan:     namedWeek("this"),
+			NextWeekPlan: namedWeek("next"),
+		},
+	}
+	cards := td.SwipeDays()
+	if len(cards) != 2+1+swipeDaysAhead {
+		t.Fatalf("expected %d cards with Monday and Tuesday passed, got %d", 2+1+swipeDaysAhead, len(cards))
+	}
+	if cards[0].Key != "monday" || !cards[0].Passed || cards[1].Key != "tuesday" || !cards[1].Passed {
+		t.Errorf("expected Monday and Tuesday first as passed days, got %s, %s", cards[0].Key, cards[1].Key)
+	}
+	if cards[2].Key != "wednesday" || cards[2].Passed || !cards[2].IsTodayTab {
+		t.Errorf("expected today (Wednesday) third with the Today tab, got %+v", cards[2])
+	}
+	for _, c := range cards[3:] {
+		if c.Passed || c.IsTodayTab {
+			t.Errorf("%s/%s should be neither passed nor today", c.WeekTarget, c.Key)
+		}
+	}
+
+	td.State.Settings.ShowPassedDays = false
+	if cards := td.SwipeDays(); len(cards) != 1+swipeDaysAhead || cards[0].Key != "wednesday" {
+		t.Errorf("expected today first and %d cards without passed days", 1+swipeDaysAhead)
+	}
+	td.State.Settings.ShowPassedDays = true
+	td.CurrentDay = "monday"
+	if cards := td.SwipeDays(); len(cards) != 1+swipeDaysAhead {
+		t.Errorf("expected no passed days on a Monday, got %d cards", len(cards))
+	}
+}
+
 // Desktop browsers get the swipe view (with its arrow buttons) only with the
 // horizontal layout; the vertical layout keeps the week grid as a list.
 func TestDashboardDesktopSwipe(t *testing.T) {

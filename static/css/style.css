@@ -398,6 +398,24 @@ body.is-tablet .week-section {
   box-shadow: inset 0 -4px 0 var(--primary);
 }
 
+/* Today's tab is always filled, so it stands out from the other days, on
+   screen or not (it matches today's purple day header). */
+.swipe-day-tab[data-today="true"],
+.swipe-day-tab[data-today="true"].is-active {
+  background-color: var(--primary);
+  border-color: var(--primary);
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.swipe-day-tab[data-today="true"] .swipe-day-tab-date {
+  color: #ffffff;
+}
+
+/* Passed days of this week: a little quieter than the days to come */
+.swipe-day-tab[data-passed="true"]:not(.is-active) {
+  opacity: 0.7;
+}
+
 /* position: relative keeps absolutely positioned bits inside the cards (such as
    .visually-hidden text) clipped by the track instead of widening the page. */
 .swipe-day-track {
@@ -451,10 +469,11 @@ body.is-tablet .swipe-day-track {
   body.is-mobile .swipe-day-track { --swipe-cols: 4; }
 }
 
-/* Desktop browsers with the horizontal layout get the swipe view too, with the
-   same sums at about 180px a day (at most 7). It moves only with the tabs and
-   the arrow buttons: overflow is hidden, so a mouse wheel, trackpad or drag
-   never scrolls it. app.js scrolls it and caps the days at days_shown. */
+/* Desktop browsers with the horizontal layout get the swipe view too. A day
+   needs about 240px there, as on phones (at most 5 days, as on tablets), so
+   titles and the day header have room. It moves only with the tabs and the
+   arrow buttons: overflow is hidden, so a mouse wheel, trackpad or drag never
+   scrolls it. app.js scrolls it and caps the days at days_shown. */
 body.is-desktop .swipe-days.desktop-swipe {
   display: block;
 }
@@ -463,48 +482,65 @@ body.is-desktop .swipe-days.desktop-swipe ~ .week-section {
   display: none;
 }
 
-.swipe-day-viewport {
-  position: relative;
-}
-
 body.is-desktop .swipe-day-track {
   --swipe-gap: 0.5rem;
   overflow-x: hidden;
   scroll-snap-type: none;
 }
 
-@container (min-width: 368px) {
+/* Breakpoints: n days of 240px plus the gaps between them. */
+@container (min-width: 488px) {
   body.is-desktop .swipe-day-track { --swipe-cols: 2; }
 }
-@container (min-width: 556px) {
+@container (min-width: 736px) {
   body.is-desktop .swipe-day-track { --swipe-cols: 3; }
 }
-@container (min-width: 744px) {
+@container (min-width: 984px) {
   body.is-desktop .swipe-day-track { --swipe-cols: 4; }
 }
-@container (min-width: 932px) {
+@container (min-width: 1232px) {
   body.is-desktop .swipe-day-track { --swipe-cols: 5; }
 }
-@container (min-width: 1120px) {
-  body.is-desktop .swipe-day-track { --swipe-cols: 6; }
-}
-@container (min-width: 1308px) {
-  body.is-desktop .swipe-day-track { --swipe-cols: 7; }
+
+/* The day header keeps its pencil and + beside the day name: the name and date
+   wrap inside the heading instead of pushing the buttons onto a row below. */
+body.is-desktop .swipe-day-track .day-header {
+  flex-wrap: nowrap;
+  align-items: center;
 }
 
-/* Arrow buttons: desktop only, shown by app.js while there are days that way.
-   They sit mostly in the page margin, so they cover little of the outer days. */
+body.is-desktop .swipe-day-track .day-heading {
+  min-width: 0;
+}
+
+body.is-desktop .swipe-day-track .day-actions {
+  flex-shrink: 0;
+}
+
+/* Bigger day bar labels on desktop, where the bar is wide */
+body.is-desktop .swipe-day-tab {
+  min-height: 52px;
+}
+
+body.is-desktop .swipe-day-tab-name {
+  font-size: 0.8125rem;
+}
+
+body.is-desktop .swipe-day-tab-date {
+  font-size: 1.125rem;
+}
+
+/* Arrow buttons: desktop only, at the two ends of the day bar so they never
+   cover a day. Greyed out (disabled) when there are no more days that way. */
 .swipe-arrow {
   display: none;
 }
 
-body.is-desktop .swipe-arrow:not([hidden]) {
-  position: absolute;
-  top: 50%;
-  z-index: 2;
-  width: 36px;
-  height: 36px;
-  margin-top: -18px;
+body.is-desktop .swipe-arrow {
+  flex: 0 0 40px;
+  align-self: center;
+  width: 40px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -513,22 +549,19 @@ body.is-desktop .swipe-arrow:not([hidden]) {
   border-radius: 50%;
   background-color: var(--bg-card);
   color: var(--primary);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
   cursor: pointer;
 }
 
-body.is-desktop .swipe-arrow:hover {
+body.is-desktop .swipe-arrow:hover:not(:disabled) {
   background-color: var(--primary);
   border-color: var(--primary);
   color: #ffffff;
 }
 
-.swipe-arrow-prev { left: -1.25rem; }
-.swipe-arrow-next { right: -1.25rem; }
-
-@media (max-width: 768px) {
-  .swipe-arrow-prev { left: -0.875rem; }
-  .swipe-arrow-next { right: -0.875rem; }
+body.is-desktop .swipe-arrow:disabled {
+  color: var(--text-secondary);
+  opacity: 0.4;
+  cursor: default;
 }
 
 /* Day Cards */
@@ -1502,10 +1535,9 @@ body.is-mobile {
   align-items: center;
 }
 
-.is-desktop .btn-toggle-quick-add,
+/* Desktop keeps the smaller 36px pencil and + in the day header (mouse, not finger) */
 .is-tablet .btn-toggle-quick-add,
 .is-mobile .btn-toggle-quick-add,
-.is-desktop .btn-toggle-edit,
 .is-tablet .btn-toggle-edit,
 .is-mobile .btn-toggle-edit {
   width: 44px;

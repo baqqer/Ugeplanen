@@ -1535,10 +1535,9 @@ body.is-mobile {
   align-items: center;
 }
 
-.is-desktop .btn-toggle-quick-add,
+/* Desktop keeps the smaller 36px pencil and + in the day header (mouse, not finger) */
 .is-tablet .btn-toggle-quick-add,
 .is-mobile .btn-toggle-quick-add,
-.is-desktop .btn-toggle-edit,
 .is-tablet .btn-toggle-edit,
 .is-mobile .btn-toggle-edit {
   width: 44px;

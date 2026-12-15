@@ -1676,8 +1676,14 @@ body.is-mobile .site-footer {
   min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
   gap: 0.75rem;
+}
+
+/* Pushed to the right with an auto margin rather than justify-content:
+   flex-end, so content that doesn't fit runs off to the right (where it can be
+   measured) instead of over the title on the left */
+.dashboard header:not(.is-wrapped) .header-status > :first-child {
+  margin-left: auto;
 }
 
 .dashboard header.is-wrapped {

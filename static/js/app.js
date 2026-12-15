@@ -70,13 +70,21 @@ document.addEventListener('DOMContentLoaded', () => {
     header.classList.remove('is-wrapped');
     const title = header.querySelector('.header-title-text');
     const msg = headerStatus.querySelector('.motivation');
-    const tooTight = header.scrollWidth > header.clientWidth + 1 ||
+    // The circles never shrink on the header row, so with too little room they
+    // stick out of .header-status (over the title) instead of making it scroll.
+    const statusBox = headerStatus.getBoundingClientRect();
+    const sticksOut = [...headerStatus.children].some(el => {
+      const box = el.getBoundingClientRect();
+      return box.left < statusBox.left - 1 || box.right > statusBox.right + 1;
+    });
+    const tooTight = sticksOut || header.scrollWidth > header.clientWidth + 1 ||
       (title && title.scrollWidth > title.clientWidth + 1) ||
       (msg && (msg.clientWidth < 144 || msg.scrollHeight > msg.clientHeight + 1));
     header.classList.toggle('is-wrapped', !!tooTight);
   };
   fitHeader();
   onWidthChange(fitHeader);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
 
   // Motivational message: cycles to the next one every 15 minutes while the
   // page stays open. The messages come in a shuffled order, and every one is

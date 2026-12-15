@@ -299,8 +299,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       first = best;
       const last = first + visibleCount() - 1;
-      if (prevArrow) prevArrow.hidden = !desktopSwipe || first <= 0;
-      if (nextArrow) nextArrow.hidden = !desktopSwipe || last >= cards.length - 1;
+      if (prevArrow) prevArrow.disabled = first <= 0;
+      if (nextArrow) nextArrow.disabled = last >= cards.length - 1;
       tabs.forEach((tab, i) => {
         const on = i >= first && i <= last;
         tab.classList.toggle('is-active', on);

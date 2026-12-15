@@ -673,7 +673,7 @@ async function runInteractions(browser, planPath) {
   await phone.close();
 
   // Desktop with the horizontal layout: the swipe view with the day tabs, about
-  // 180px a day (at most 7), moved only with the tabs and the arrow buttons.
+  // 240px a day (at most 5), moved only with the tabs and the arrow buttons.
   const desk = await browser.newContext({ viewport: { width: 1366, height: 900 } });
   const dpage = await desk.newPage();
   watchPage(dpage, whereRef);
@@ -683,9 +683,15 @@ async function runInteractions(browser, planPath) {
     await dpage.goto(`${BASE}/`, { waitUntil: 'networkidle' });
     const r = await dpage.evaluate(swipeState);
     if (!r.shown || !r.gridHidden) throw new Error('swipe view not shown instead of the week grid');
-    if (r.inView < 5 || r.inView > 7) throw new Error(`${r.inView} days side by side at 1366px, want 5 to 7`);
+    if (r.inView < 3 || r.inView > 5) throw new Error(`${r.inView} days side by side at 1366px, want 3 to 5`);
+    // The arrows sit in the day bar, never over a day.
+    const overlap = await dpage.evaluate(() => { const a = document.querySelector('.swipe-arrow-next').getBoundingClientRect(); const t = document.querySelector('.swipe-day-track').getBoundingClientRect(); return a.bottom > t.top; });
+    if (overlap) throw new Error('the arrow buttons overlap the days');
+    // Day headers keep their buttons on the name's row.
+    const wrapped = await dpage.evaluate(() => [...document.querySelectorAll('.swipe-day-track .day-header')].some((h) => { const a = h.querySelector('.day-actions').getBoundingClientRect(); const n = h.querySelector('.day-name').getBoundingClientRect(); return a.top >= n.bottom; }));
+    if (wrapped) throw new Error('a day header put its buttons below the day name');
     const left = () => dpage.evaluate(() => document.querySelector('.swipe-day-track').scrollLeft);
-    if (await dpage.locator('.swipe-arrow-prev').isVisible()) throw new Error('the earlier-days arrow shows on today');
+    if (!(await dpage.locator('.swipe-arrow-prev').isDisabled())) throw new Error('the earlier-days arrow is not greyed out on today');
     // A mouse wheel (sideways too) must not move the days.
     await dpage.mouse.move(683, 400);
     await dpage.mouse.wheel(400, 0);
@@ -695,7 +701,7 @@ async function runInteractions(browser, planPath) {
     await sleep(800);
     if ((await left()) <= 0) throw new Error('the later-days arrow did not move the days');
     if (!(await dpage.locator('.swipe-day-tab').last().evaluate((el) => el.classList.contains('is-active')))) throw new Error('the last day is not on screen after the arrow');
-    if (await dpage.locator('.swipe-arrow-next').isVisible()) throw new Error('the later-days arrow still shows on the last day');
+    if (!(await dpage.locator('.swipe-arrow-next').isDisabled())) throw new Error('the later-days arrow is not greyed out on the last day');
     await dpage.locator('.swipe-arrow-prev').click();
     await sleep(800);
     if ((await left()) !== 0) throw new Error('the earlier-days arrow did not go back to today');

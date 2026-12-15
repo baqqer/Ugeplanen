@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=35">
+  <link rel="stylesheet" href="/static/css/style.css?v=36">
 </head>
 <body class="dashboard" data-today-key="{{ .TodayKey }}">
   <div class="container">
@@ -43,23 +43,21 @@
          sections below: today first, as many days side by side as fit (at most 5),
          with a swipe or a tab to reach the rest of the next seven days. Desktop
          browsers (body.is-desktop) see it too with the horizontal layout: as many
-         days as fit (at most 7, and at most days_shown when that is set), moved
-         with the tabs or the arrow buttons only. */}}
+         days as fit (at most 5, and at most days_shown when that is set), moved
+         with the tabs or the arrow buttons (at the ends of the day bar) only. */}}
     <section class="swipe-days{{ if eq .State.Settings.DesktopLayout "horizontal" }} desktop-swipe{{ end }}" id="week-swipe" data-max-cols="{{ .State.Settings.DaysShown }}">
       <nav class="swipe-day-tabs" aria-label="{{ index .Trans "swipe_days_label" }}">
+        <button type="button" class="swipe-arrow swipe-arrow-prev" title="{{ index .Trans "earlier_days" }}" aria-label="{{ index .Trans "earlier_days" }}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
         {{ range $i, $c := .SwipeDays }}
         <button type="button" class="swipe-day-tab{{ if eq $i 0 }} is-active{{ end }}" data-index="{{ $i }}" aria-controls="swipe-day-{{ $c.WeekTarget }}-{{ $c.Key }}" aria-label="{{ getDayName $c.Day $.Language }} {{ getDayDate $c.Key $.Language $c.OffsetDays }}"{{ if eq $i 0 }} aria-current="true"{{ end }}>
           <span class="swipe-day-tab-name">{{ if eq $i 0 }}{{ index $.Trans "today" }}{{ else }}{{ $c.Day.ShortName $.Language }}{{ end }}</span>
           <span class="swipe-day-tab-date">{{ $c.DayOfMonth }}</span>
         </button>
         {{ end }}
+        <button type="button" class="swipe-arrow swipe-arrow-next" title="{{ index .Trans "later_days" }}" aria-label="{{ index .Trans "later_days" }}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
       </nav>
-      <div class="swipe-day-viewport">
-        <button type="button" class="swipe-arrow swipe-arrow-prev" title="{{ index .Trans "earlier_days" }}" aria-label="{{ index .Trans "earlier_days" }}" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <div class="swipe-day-track">
-          {{ range .SwipeDays }}{{ template "daycard" . }}{{ end }}
-        </div>
-        <button type="button" class="swipe-arrow swipe-arrow-next" title="{{ index .Trans "later_days" }}" aria-label="{{ index .Trans "later_days" }}" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+      <div class="swipe-day-track">
+        {{ range .SwipeDays }}{{ template "daycard" . }}{{ end }}
       </div>
     </section>
 
@@ -87,7 +85,7 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=35"></script>
+  <script src="/static/js/app.js?v=36"></script>
 </body>
 </html>
 {{ define "daycard" }}

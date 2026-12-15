@@ -1,5 +1,6 @@
 document.addEventListener('DOMContentLoaded', () => {
-  // Automatic device detection: phones get body.is-mobile, tablets get body.is-tablet.
+  // Automatic device detection: phones get body.is-mobile, tablets get body.is-tablet,
+  // desktop browsers get body.is-desktop.
   // Tablets are the primary target and must not get the phone layout.
   const detectDevice = () => {
     const ua = (navigator.userAgent || navigator.vendor || window.opera || '').toLowerCase();
@@ -27,6 +28,10 @@ document.addEventListener('DOMContentLoaded', () => {
     document.body.classList.add('is-mobile');
   } else if (deviceType === 'tablet') {
     document.body.classList.add('is-tablet');
+  } else {
+    // Desktop browsers get the tablet look too (larger rows, buttons and circles),
+    // but keep the week grid and its layout setting.
+    document.body.classList.add('is-desktop');
   }
 
   // Initialize Toast Helper

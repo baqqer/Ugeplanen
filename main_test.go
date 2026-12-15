@@ -638,6 +638,9 @@ func TestSettingsMigration(t *testing.T) {
 	if currentState.Settings.MobileLayout != "vertical" {
 		t.Errorf("Expected mobile layout to migrate/fallback to 'vertical', got '%s'", currentState.Settings.MobileLayout)
 	}
+	if currentState.Settings.Theme != "auto" {
+		t.Errorf("Expected a missing theme to default to 'auto', got '%s'", currentState.Settings.Theme)
+	}
 	if currentState.Settings.DaysShown != 0 {
 		t.Errorf("Expected a missing days_shown to keep the two-week dashboard (0), got %d", currentState.Settings.DaysShown)
 	}
@@ -1831,5 +1834,49 @@ func TestLoadNormalizesStoredTimes(t *testing.T) {
 	}
 	if id := currentState.WeekPlan.Tuesday.Tasks[2].TemplateID; id != "t1" {
 		t.Errorf("week copy linked to %q, want t1", id)
+	}
+}
+
+func TestNormalizeTheme(t *testing.T) {
+	for in, want := range map[string]string{"": "auto", "auto": "auto", "light": "light", "dark": "dark", "Dark": "auto", "blue": "auto"} {
+		if got := normalizeTheme(in); got != want {
+			t.Errorf("normalizeTheme(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestThemeOnEveryPage checks that every page puts the theme setting on <html>
+// for the CSS, and that the settings page selects the saved theme.
+func TestThemeOnEveryPage(t *testing.T) {
+	funcMap := template.FuncMap{
+		"getDayName":  func(day Day, lang string) string { return day.GetName(lang) },
+		"getDayIndex": func(key string) int { return getDayIndex(key) },
+		"getDayDate":  func(key string, lang string, offsetDays int) string { return "Jun 29" },
+	}
+	for _, theme := range []string{"auto", "light", "dark"} {
+		data := TemplateData{
+			Language: "en",
+			Trans:    translations["en"],
+			State:    AppState{Settings: Settings{Language: "en", Theme: theme}},
+		}
+		for _, page := range []string{"dashboard.html", "settings.html", "manage_templates.html"} {
+			tmpl, err := parsePage(page, funcMap)
+			if err != nil {
+				t.Fatalf("parse %s: %v", page, err)
+			}
+			var buf bytes.Buffer
+			if err := tmpl.Execute(&buf, data); err != nil {
+				t.Fatalf("execute %s (%s): %v", page, theme, err)
+			}
+			out := buf.String()
+			if want := `<html lang="en" data-theme="` + theme + `">`; !strings.Contains(out, want) {
+				t.Errorf("%s: missing %q", page, want)
+			}
+			if page == "settings.html" {
+				if want := `<option value="` + theme + `" selected>`; !strings.Contains(out, want) {
+					t.Errorf("settings.html: theme %q is not selected", theme)
+				}
+			}
+		}
 	}
 }

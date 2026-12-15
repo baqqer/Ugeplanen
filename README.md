@@ -19,6 +19,7 @@ Ugeplanen is a lightweight, self-contained day scheduler for small, simple tasks
 * **Completion widgets**: circles in the header, as tall as the icon buttons, one per task color plus one for all tasks (a ring with every color). Each shows the percentage of today's tasks in it that are done. A circle is an outline while some are left, and fills in once they are all done; it changes as soon as a task is ticked off. Hover or a screen reader also gives the count. A color's circle only appears on days that have tasks in that color. Turn them on in Settings under **Fremskridt** / **Progress**. **Count ad-hoc tasks** decides whether one-off tasks are included (on by default).
 * **Motivational messages**: turn on **Vis motiverende beskeder** / **Show motivational messages** in Settings to show a short, encouraging message in the header, left of the completion circles. It changes by itself every 15 minutes while the page is open (no reload needed), going through all the messages in a shuffled order before any repeats. There are over 40 built-in messages in Danish and in English (following the language setting), each list written for its own language. Write your own, one per line, and choose whether to mix them with the built-in ones or show only your own.
 * **Header layout**: the title, the message, the circles and the buttons share one row when they fit at full size. When they don't (on phones, or with a long message or many circles), the message and circles move to a row of their own below the title and buttons, so nothing ever sits on top of the title.
+* **Light or dark**: under **Farvetema** / **Color theme** in Settings, choose **Automatisk** / **Automatic** (the default: follow the device's or browser's light/dark setting), **Lyst** / **Light** or **Mørkt** / **Dark**. The choice applies to every device that opens Ugeplanen, and the settings page shows it as soon as you pick it.
 * **Calm header**: the page title on the left and two icon buttons on the right, for the template editor and settings.
 * **Footer on every page**: **Ugeplanen © <year> Donkey.dk** (the year follows the clock), the running version (the release tag such as `v0.0.3`, a numbered dev build such as `v0.0.4-dev.12` for `:dev` images, or `dev` for local builds). The version, with the GitHub icon, links to the source code on GitHub.
 
@@ -225,6 +226,7 @@ The entire state is kept in `plan.json` (in the working directory, or at `PLAN_P
 {
   "settings": {
     "language": "da",
+    "theme": "auto",
     "desktop_layout": "horizontal",
     "mobile_layout": "vertical",
     "show_passed_days": true,

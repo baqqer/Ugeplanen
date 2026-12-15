@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "manage_templates" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=22">
+  <link rel="stylesheet" href="/static/css/style.css?v=23">
 </head>
 <body class="edit-page templates-page {{ if .State.Settings.TouchFriendlyMode }}touch-friendly{{ end }}">
   <div class="container">
@@ -39,7 +39,7 @@
             {{ if .Day.Tasks }}
               {{ range .Day.Tasks }}
               <tr class="task-row" data-id="{{ .ID }}" data-done="{{ .Done }}" data-color="{{ .Color }}">
-                <td><div class="quick-add-time-field" data-invalid-msg="{{ index $.Trans "invalid_time" }}"><input type="text" class="input-time quick-add-time" value="{{ .Time }}" placeholder="00:00" inputmode="numeric" aria-label="{{ index $.Trans "time_optional" }}"><span class="quick-add-time-hint" aria-hidden="true">00:00</span><button class="btn-clear-time" type="button" title="{{ index $.Trans "clear_time" }}" aria-label="{{ index $.Trans "clear_time" }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></td>
+                <td><div class="quick-add-time-field" data-invalid-msg="{{ index $.Trans "invalid_time" }}"><input type="text" class="input-time quick-add-time" value="{{ .Time }}" placeholder="--:--" inputmode="numeric" aria-label="{{ index $.Trans "time_optional" }}"><span class="quick-add-time-hint" aria-hidden="true">--:--</span><button class="btn-clear-time" type="button" title="{{ index $.Trans "clear_time" }}" aria-label="{{ index $.Trans "clear_time" }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></td>
                 <td><input type="text" class="input-title" value="{{ .Title }}" placeholder="{{ index $.Trans "task" }}" aria-label="{{ index $.Trans "task" }}" required></td>
                 <td>
                   {{ $color := .Color }}<div class="quick-add-colors input-color" role="radiogroup" aria-label="{{ index $.Trans "color" }}">
@@ -85,7 +85,7 @@
   <!-- Blank row that app.js clones when a task is added or copied -->
   <template id="task-row-template">
               <tr class="task-row">
-                <td><div class="quick-add-time-field" data-invalid-msg="{{ index $.Trans "invalid_time" }}"><input type="text" class="input-time quick-add-time" value="" placeholder="00:00" inputmode="numeric" aria-label="{{ index $.Trans "time_optional" }}"><span class="quick-add-time-hint" aria-hidden="true">00:00</span><button class="btn-clear-time" type="button" title="{{ index $.Trans "clear_time" }}" aria-label="{{ index $.Trans "clear_time" }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></td>
+                <td><div class="quick-add-time-field" data-invalid-msg="{{ index $.Trans "invalid_time" }}"><input type="text" class="input-time quick-add-time" value="" placeholder="--:--" inputmode="numeric" aria-label="{{ index $.Trans "time_optional" }}"><span class="quick-add-time-hint" aria-hidden="true">--:--</span><button class="btn-clear-time" type="button" title="{{ index $.Trans "clear_time" }}" aria-label="{{ index $.Trans "clear_time" }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></td>
                 <td><input type="text" class="input-title" value="" placeholder="{{ index $.Trans "task" }}" aria-label="{{ index $.Trans "task" }}" required></td>
                 <td>
                   <div class="quick-add-colors input-color" role="radiogroup" aria-label="{{ index $.Trans "color" }}">
@@ -137,6 +137,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script src="/static/js/app.js?v=22"></script>
+  <script src="/static/js/app.js?v=23"></script>
 </body>
 </html>

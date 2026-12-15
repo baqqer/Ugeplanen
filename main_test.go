@@ -1690,7 +1690,7 @@ func TestConcurrentDirectSaves(t *testing.T) {
 
 	oldPath := planPath
 	planPath = testPath
-	defer func() { planPath = oldPath }()
+	defer func() { planPath = oldPath; writeInPlace = false }()
 	oldOutput := log.Writer()
 	log.SetOutput(io.Discard)
 	defer log.SetOutput(oldOutput)
@@ -1918,5 +1918,46 @@ func TestThemeOnEveryPage(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestInPlaceFallbackIsRemembered checks that once plan.json can't be saved
+// through a temp file, later saves write in place directly and the reason is
+// logged only once.
+func TestInPlaceFallbackIsRemembered(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions, so the in-place fallback can't be forced")
+	}
+	dir := t.TempDir()
+	testPath := filepath.Join(dir, "plan.json")
+	if err := os.WriteFile(testPath, nil, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0555); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0755)
+
+	oldPath := planPath
+	planPath = testPath
+	defer func() { planPath = oldPath; writeInPlace = false }()
+	var logs bytes.Buffer
+	oldOutput := log.Writer()
+	log.SetOutput(&logs)
+	defer log.SetOutput(oldOutput)
+
+	if err := loadPlan(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		if err := savePlanAtomic(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(logs.String(), "can't be saved atomically"); n != 1 {
+		t.Errorf("expected the in-place fallback to be logged once, got %d times:\n%s", n, logs.String())
+	}
+	if !writeInPlace {
+		t.Error("expected later saves to write in place")
 	}
 }

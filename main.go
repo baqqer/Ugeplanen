@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -246,6 +247,10 @@ var (
 	// saveMu serializes savePlanAtomic, so two requests never write plan.json
 	// at the same time and the newest state is always the one written last.
 	saveMu sync.Mutex
+	// writeInPlace is set (under saveMu) once plan.json turns out not to be
+	// replaceable by rename, e.g. on a single-file bind mount. Later saves then
+	// write in place straight away instead of retrying a temp file every time.
+	writeInPlace bool
 )
 
 func init() {
@@ -690,12 +695,16 @@ func savePlanAtomic() error {
 		return err
 	}
 
+	if writeInPlace {
+		return writePlanDirect(data, nil)
+	}
+
 	// Create the temp file next to planPath so the rename stays on one filesystem.
 	tmpFile, err := os.CreateTemp(filepath.Dir(planPath), "plan.*.json")
 	if err != nil {
 		// The directory may not be writable even though plan.json is
 		// (e.g. a single-file bind mount), so fall back to a direct write.
-		log.Printf("Warning: could not create temp file next to %s (%v), falling back to direct write", planPath, err)
+		switchToInPlace(fmt.Sprintf("can't create a temp file next to it (%v)", err))
 		return writePlanDirect(data, err)
 	}
 	tmpName := tmpFile.Name()
@@ -719,16 +728,26 @@ func savePlanAtomic() error {
 	if renameErr := os.Rename(tmpName, planPath); renameErr != nil {
 		// If rename fails (e.g. because of Docker single-file bind mount block),
 		// fall back to direct file write (truncate and write).
-		log.Printf("Warning: atomic rename failed (%v), falling back to direct write for %s", renameErr, planPath)
+		switchToInPlace(fmt.Sprintf("renaming a temp file over it failed (%v)", renameErr))
 		return writePlanDirect(data, renameErr)
 	}
 	return nil
+}
+
+// switchToInPlace makes every later save write plan.json in place, and logs
+// why once. Call it with saveMu held.
+func switchToInPlace(reason string) {
+	writeInPlace = true
+	log.Printf("Note: %s can't be saved atomically: %s. This is normal when only the file is mounted into a container. Saves now write it in place; mount its folder instead to get atomic saves.", planPath, reason)
 }
 
 // writePlanDirect truncates and writes data to planPath in place. It is the
 // fallback when an atomic temp-file rename is not possible. cause is the error
 // that forced the fallback and is included in any returned error.
 func writePlanDirect(data []byte, cause error) error {
+	if cause == nil {
+		cause = errors.New("plan.json is saved in place")
+	}
 	f, err := os.OpenFile(planPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0666)
 	if err != nil {
 		return fmt.Errorf("direct write fallback failed: %v (original error: %v)", err, cause)

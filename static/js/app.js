@@ -1052,6 +1052,8 @@ document.addEventListener('DOMContentLoaded', () => {
       });
 
       saveSettingsBtn.addEventListener('click', async () => {
+        if (saveSettingsBtn.disabled) return;
+        saveSettingsBtn.disabled = true;
         // Gather settings values
         const language = document.getElementById('settings-language').value;
         const desktopLayout = document.getElementById('settings-desktop-layout').value;
@@ -1098,10 +1100,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
           setTimeout(() => {
             window.location.href = '/';
-          }, 1000);
+          }, 400);
         } catch (err) {
           console.error(err);
           showToast('Error: ' + err.message);
+          saveSettingsBtn.disabled = false;
         }
       });
     }
@@ -1138,7 +1141,7 @@ document.addEventListener('DOMContentLoaded', () => {
           isDirty = false;
           setTimeout(() => {
             window.location.reload();
-          }, 1000);
+          }, 400);
         } catch (err) {
           console.error(err);
           showToast('Error: ' + err.message);

@@ -509,7 +509,7 @@ func loadPlan() error {
 			currentYear, currentWeek := now().ISOWeek()
 			currentState = AppState{
 				Settings: Settings{
-					Language:            "da",
+					Language:            "en",
 					Theme:               "auto",
 					DesktopLayout:       "horizontal",
 					MobileLayout:        "vertical",
@@ -591,7 +591,7 @@ func loadPlan() error {
 
 	// Sanitize and repair missing or empty settings (backward compatibility/migration)
 	if currentState.Settings.Language == "" {
-		currentState.Settings.Language = "da"
+		currentState.Settings.Language = "en"
 	}
 	currentState.Settings.Theme = normalizeTheme(currentState.Settings.Theme)
 	if currentState.Settings.DesktopLayout == "" {
@@ -1435,7 +1435,7 @@ func getTemplateData() TemplateData {
 
 	lang := currentState.Settings.Language
 	if lang != "da" && lang != "en" {
-		lang = "da"
+		lang = "en"
 	}
 
 	// Calculate current day
@@ -2376,7 +2376,7 @@ func main() {
 	http.HandleFunc("/set-language", func(w http.ResponseWriter, r *http.Request) {
 		lang := r.FormValue("lang")
 		if lang != "da" && lang != "en" {
-			lang = "da"
+			lang = "en"
 		}
 
 		stateMu.Lock()

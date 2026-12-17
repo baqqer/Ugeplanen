@@ -63,7 +63,7 @@ docker run -d \
   ghcr.io/baqqer/ugeplanen:latest
 ```
 
-Then open `http://<your-server>:9000`. On first start the plan is empty and the interface is in Danish. Switch to English with the gear icon, then add your recurring tasks with the pencil icon in the header.
+Then open `http://<your-server>:9000`. On first start the plan is empty and the interface is in English. Switch to Danish with the gear icon if you like, then add your recurring tasks with the pencil icon in the header.
 
 The container runs as a non-root user, so `--user` is needed for it to write to your folder. Without it, the container stops with `permission denied`.
 

@@ -27,6 +27,9 @@ RUN GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} GOARM=${TARGETVARIANT#v} \
 # Stage 2: Create highly-optimized final runner image
 FROM alpine:3.21
 
+LABEL org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.source="https://github.com/baqqer/Ugeplanen"
+
 # Create a non-root system user and group for security
 RUN addgroup -S ugeplanen && adduser -S ugeplanen -G ugeplanen
 
@@ -36,6 +39,7 @@ WORKDIR /app
 COPY --from=builder /build/ugeplanen ./
 COPY templates/ ./templates/
 COPY static/ ./static/
+COPY LICENSE ./
 
 # Set correct ownership on the app directory so the app can create plan.json
 RUN chown -R ugeplanen:ugeplanen /app

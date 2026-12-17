@@ -1,5 +1,8 @@
 # Ugeplanen
 
+> [!NOTE]
+> This is a "vibecoded" project: it was built quickly and iteratively, favoring plain, simple code that works over careful architecture.
+
 [![CI](https://github.com/baqqer/Ugeplanen/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/baqqer/Ugeplanen/actions/workflows/ci.yml)
 [![Release](https://github.com/baqqer/Ugeplanen/actions/workflows/release.yml/badge.svg)](https://github.com/baqqer/Ugeplanen/actions/workflows/release.yml)
 

@@ -150,3 +150,5 @@ go test -race ./...
 ## License
 
 [Apache 2.0](LICENSE)
+
+The GitHub icon in the page footer is the `mark-github` icon from [Octicons](https://github.com/primer/octicons), © GitHub Inc., used under the [MIT License](https://github.com/primer/octicons/blob/main/LICENSE).

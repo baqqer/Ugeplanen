@@ -457,6 +457,33 @@ func TestLoggingMiddleware(t *testing.T) {
 	}
 }
 
+// TestLanguageDefault checks that a plan without a language starts in English
+// while a saved language choice is kept as it is.
+func TestLanguageDefault(t *testing.T) {
+	cases := map[string]string{
+		`{"settings": {"language": "da"}}`: "da",
+		`{"settings": {"language": "en"}}`: "en",
+		`{"settings": {}}`:                 "en",
+	}
+	oldPath := planPath
+	defer func() { planPath = oldPath }()
+	for content, want := range cases {
+		planPath = filepath.Join(t.TempDir(), "plan.json")
+		if err := os.WriteFile(planPath, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := loadPlan(); err != nil {
+			t.Fatalf("loadPlan(%s): %v", content, err)
+		}
+		stateMu.RLock()
+		got := currentState.Settings.Language
+		stateMu.RUnlock()
+		if got != want {
+			t.Errorf("loadPlan(%s): language = %q, want %q", content, got, want)
+		}
+	}
+}
+
 func TestLoadEmptyPlan(t *testing.T) {
 	// Create an empty test file (representing touch plan.json)
 	testPath := filepath.Join(t.TempDir(), "plan.json")
@@ -481,8 +508,8 @@ func TestLoadEmptyPlan(t *testing.T) {
 	}
 
 	stateMu.RLock()
-	if currentState.Settings.Language != "da" {
-		t.Errorf("Expected default language 'da', got %s", currentState.Settings.Language)
+	if currentState.Settings.Language != "en" {
+		t.Errorf("Expected default language 'en', got %s", currentState.Settings.Language)
 	}
 	if currentState.WeekPlan.Monday.DayNameDa != "Mandag" {
 		t.Errorf("Expected day name 'Mandag', got %s", currentState.WeekPlan.Monday.DayNameDa)

@@ -5,7 +5,7 @@ description: Add or change user-visible text in Ugeplanen with Danish and Englis
 
 # Add UI text
 
-All interface text is translated. Danish (`da`) is the default and must read naturally. English (`en`) is required too.
+All interface text is translated. English (`en`) is the default for a new plan and Danish (`da`) is required too; both must read naturally.
 
 ## Steps
 

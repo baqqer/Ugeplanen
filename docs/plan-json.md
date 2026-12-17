@@ -5,7 +5,7 @@ Ugeplanen keeps everything in one file, `plan.json` (in the working directory, o
 ```json
 {
   "settings": {
-    "language": "da",
+    "language": "en",
     "theme": "auto",
     "desktop_layout": "horizontal",
     "mobile_layout": "vertical",

@@ -561,6 +561,9 @@ func loadPlan() error {
 	}
 
 	repaired := restored
+	// Decode into a fresh state, so nothing from an earlier load (in tests)
+	// survives a key that the file leaves out.
+	currentState = AppState{}
 	err = json.Unmarshal(file, &currentState)
 	if err != nil {
 		valid, ok := trimTrailingData(file)

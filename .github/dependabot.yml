@@ -1,0 +1,12 @@
+# Opens pull requests when the GitHub Actions or Docker base images used here
+# have new versions. The Go version itself is watched by vulncheck.yml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly

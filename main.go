@@ -9,6 +9,7 @@ import (
 	"log"
 	"math"
 	"math/rand/v2"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -1977,6 +1978,88 @@ func loggingMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// localHostSuffixes are domain endings that only resolve on a home network,
+// so a public website can't point one of them at Ugeplanen (DNS rebinding).
+var localHostSuffixes = []string{".local", ".lan", ".home", ".home.arpa", ".internal", ".localhost"}
+
+// hostAllowed reports whether a request's Host header names Ugeplanen in a
+// way a public website can't take over: an IP address, localhost, a name
+// without dots, a home-network name (localHostSuffixes) or a name listed in
+// allowed (from ALLOWED_HOSTS; "*" allows any name). This stops DNS
+// rebinding, where a website points its own domain at this server so the
+// browser treats the server as that website's own origin.
+func hostAllowed(host string, allowed []string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")
+	if host == "" || net.ParseIP(host) != nil || host == "localhost" || !strings.Contains(host, ".") {
+		return true
+	}
+	for _, suffix := range localHostSuffixes {
+		if strings.HasSuffix(host, suffix) {
+			return true
+		}
+	}
+	for _, a := range allowed {
+		if a == "*" || a == host {
+			return true
+		}
+	}
+	return false
+}
+
+// parseAllowedHosts reads ALLOWED_HOSTS: extra host names, separated by
+// commas, that may reach Ugeplanen (e.g. "plan.example.com" behind a reverse
+// proxy), or "*" to allow any name.
+func parseAllowedHosts(env string) []string {
+	var hosts []string
+	for _, h := range strings.Split(env, ",") {
+		h = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
+		if h != "" {
+			hosts = append(hosts, h)
+		}
+	}
+	return hosts
+}
+
+// refusedHosts remembers which unknown Host names have been logged, so a
+// refused name is logged once rather than on every request.
+var refusedHosts sync.Map
+
+// securityMiddleware keeps other websites out of Ugeplanen. Ugeplanen has
+// no login, so without it any page open in a browser on the home network
+// could change the plan, or read it through DNS rebinding. It:
+//   - refuses requests whose Host isn't allowed (hostAllowed), with 421;
+//   - refuses cross-site POSTs (the standard library's
+//     CrossOriginProtection, using Sec-Fetch-Site and Origin), with 403;
+//   - refuses a POST to /api/ whose body isn't JSON, with 415. A web page can
+//     send text/plain to another site without asking first, but not JSON.
+func securityMiddleware(next http.Handler, allowedHosts []string) http.Handler {
+	crossOrigin := http.NewCrossOriginProtection()
+	checked := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/") {
+			mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if err != nil || mediaType != "application/json" {
+				http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+	protected := crossOrigin.Handler(checked)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !hostAllowed(r.Host, allowedHosts) {
+			if _, seen := refusedHosts.LoadOrStore(r.Host, true); !seen {
+				log.Printf("Refused request for unknown host %q. To allow it, add it to ALLOWED_HOSTS.", r.Host)
+			}
+			http.Error(w, "Unknown host name. Open Ugeplanen by its IP address, or add this name to ALLOWED_HOSTS.", http.StatusMisdirectedRequest)
+			return
+		}
+		protected.ServeHTTP(w, r)
+	})
+}
+
 func main() {
 	if err := loadPlan(); err != nil {
 		log.Fatalf("Error loading plan database: %v", err)
@@ -2377,6 +2460,12 @@ func main() {
 
 	// POST/GET: Language switch toggle
 	http.HandleFunc("/set-language", func(w http.ResponseWriter, r *http.Request) {
+		// POST only: a GET that changes state can be triggered by any web page
+		// (e.g. an <img> pointing here), and CrossOriginProtection only checks POSTs.
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 		lang := r.FormValue("lang")
 		if lang != "da" && lang != "en" {
 			lang = "en"
@@ -2408,7 +2497,12 @@ func main() {
 	}
 	log.Printf("Serving on 0.0.0.0:%s to support local network devices.", port)
 
-	if err := http.ListenAndServe("0.0.0.0:"+port, loggingMiddleware(http.DefaultServeMux)); err != nil {
+	allowedHosts := parseAllowedHosts(os.Getenv("ALLOWED_HOSTS"))
+	if len(allowedHosts) > 0 {
+		log.Printf("Extra allowed host names (ALLOWED_HOSTS): %s", strings.Join(allowedHosts, ", "))
+	}
+
+	if err := http.ListenAndServe("0.0.0.0:"+port, loggingMiddleware(securityMiddleware(http.DefaultServeMux, allowedHosts))); err != nil {
 		log.Fatalf("Server failed: %v", err)
 	}
 }

@@ -2107,3 +2107,109 @@ func TestDashboardRestoreNotice(t *testing.T) {
 		}
 	}
 }
+
+func TestHostAllowed(t *testing.T) {
+	extra := parseAllowedHosts(" Plan.Example.com ,, other.example.org. ")
+	if len(extra) != 2 || extra[0] != "plan.example.com" || extra[1] != "other.example.org" {
+		t.Fatalf("parseAllowedHosts = %q", extra)
+	}
+	cases := []struct {
+		host string
+		want bool
+	}{
+		{"", true},
+		{"192.168.1.20:9000", true},
+		{"192.168.1.20", true},
+		{"[fe80::1]:9000", true},
+		{"[::1]", true},
+		{"localhost:9000", true},
+		{"LOCALHOST", true},
+		{"ugeplanen:9000", true},
+		{"nas", true},
+		{"ugeplanen.local:9000", true},
+		{"tablet.lan", true},
+		{"plan.home.arpa", true},
+		{"plan.internal", true},
+		{"app.localhost", true},
+		{"plan.example.com:9000", true},
+		{"PLAN.EXAMPLE.COM.", true},
+		{"other.example.org", true},
+		{"attacker.example", false},
+		{"evil.com:9000", false},
+		{"192.168.1.20.nip.io", false},
+		{"sub.plan.example.com", false},
+	}
+	for _, c := range cases {
+		if got := hostAllowed(c.host, extra); got != c.want {
+			t.Errorf("hostAllowed(%q) = %v, want %v", c.host, got, c.want)
+		}
+	}
+	if !hostAllowed("anything.example.net", []string{"*"}) {
+		t.Error(`ALLOWED_HOSTS="*" should allow any host`)
+	}
+}
+
+func TestSecurityMiddleware(t *testing.T) {
+	reached := false
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached = true
+		w.WriteHeader(http.StatusOK)
+	})
+	h := securityMiddleware(next, parseAllowedHosts("plan.example.com"))
+
+	const body = `{"day":"monday","title":"x"}`
+	cases := []struct {
+		name    string
+		method  string
+		path    string
+		host    string
+		headers map[string]string
+		want    int
+	}{
+		{"dashboard by IP", "GET", "/", "192.168.1.20:9000", nil, http.StatusOK},
+		{"API from own page", "POST", "/api/add-task", "192.168.1.20:9000",
+			map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin", "Origin": "http://192.168.1.20:9000"}, http.StatusOK},
+		{"JSON with charset", "POST", "/api/add-task", "192.168.1.20:9000",
+			map[string]string{"Content-Type": "application/json; charset=utf-8"}, http.StatusOK},
+		{"script without browser headers", "POST", "/api/save", "localhost:9000",
+			map[string]string{"Content-Type": "application/json"}, http.StatusOK},
+		{"form post from own page", "POST", "/reset-week", "192.168.1.20:9000",
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "same-origin"}, http.StatusOK},
+		{"allowed extra host", "POST", "/api/add-task", "plan.example.com",
+			map[string]string{"Content-Type": "application/json", "Origin": "https://plan.example.com", "Sec-Fetch-Site": "same-origin"}, http.StatusOK},
+		{"cross-site text/plain", "POST", "/api/add-task", "192.168.1.20:9000",
+			map[string]string{"Content-Type": "text/plain", "Origin": "http://evil.example"}, http.StatusForbidden},
+		{"text/plain from own page", "POST", "/api/add-task", "192.168.1.20:9000",
+			map[string]string{"Content-Type": "text/plain", "Sec-Fetch-Site": "same-origin"}, http.StatusUnsupportedMediaType},
+		{"API without content type", "POST", "/api/save-template", "192.168.1.20:9000", nil, http.StatusUnsupportedMediaType},
+		{"cross-site JSON", "POST", "/api/save", "192.168.1.20:9000",
+			map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site", "Origin": "http://evil.example"}, http.StatusForbidden},
+		{"cross-site form post", "POST", "/reset-week", "192.168.1.20:9000",
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Sec-Fetch-Site": "cross-site"}, http.StatusForbidden},
+		{"old browser, foreign Origin", "POST", "/reset-week", "192.168.1.20:9000",
+			map[string]string{"Origin": "http://evil.example"}, http.StatusForbidden},
+		{"DNS rebinding read", "GET", "/api/get-template", "attacker.example", nil, http.StatusMisdirectedRequest},
+		{"DNS rebinding write", "POST", "/api/add-task", "attacker.example:9000",
+			map[string]string{"Content-Type": "application/json", "Sec-Fetch-Site": "same-origin"}, http.StatusMisdirectedRequest},
+	}
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			reached = false
+			req := httptest.NewRequest(c.method, c.path, strings.NewReader(body))
+			req.Host = c.host
+			for k, v := range c.headers {
+				req.Header.Set(k, v)
+			}
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d (%s)", rec.Code, c.want, strings.TrimSpace(rec.Body.String()))
+			}
+			if reached != (c.want == http.StatusOK) {
+				t.Errorf("handler reached = %v with status %d", reached, rec.Code)
+			}
+		})
+	}
+}

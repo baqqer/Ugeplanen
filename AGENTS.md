@@ -31,7 +31,7 @@ static/                 # Served as-is under /static/ (no build step)
   js/app.js             #   All client JS (device detection, swipe view, quick-add, edit mode, settings, template editor)
 docs/                   # plan-json.md (plan.json schema) and screenshots/ used by README.md
 Dockerfile              # Multi-stage build -> alpine, runs as non-root user `ugeplanen`, port 9000
-.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, sets :latest) / dev-image.yml (main after CI, :dev, :<last tag>-dev.<PR number>.<run number> and :sha-*) / cleanup-images.yml (weekly and by hand: deletes dev builds but the newest 10 and untagged versions, never :dev, :latest or release tags; by hand it is a dry run by default)
+.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, sets :latest) / dev-image.yml (main after CI, :dev, :<last tag>-dev.<PR number>.<run number> and :sha-*) / vulncheck.yml (govulncheck on push, PRs and weekly) / cleanup-images.yml (weekly and by hand: deletes dev builds but the newest 10 and untagged versions, never :dev, :latest or release tags; by hand it is a dry run by default)
 .agents/skills/         # Task playbooks for agents (see Skills below)
 CLAUDE.md               # Pointer only: imports AGENTS.md
 .claude/skills          # Pointer only: symlink to .agents/skills
@@ -40,7 +40,7 @@ plan.json               # Runtime database, created on first run, git-ignored
 
 ## Commands
 
-Requires Go matching `go.mod` (currently `go 1.26.4`). There are no third-party Go modules and no frontend tooling.
+Requires Go matching `go.mod` (currently `go 1.26.12`). Keep that line on a patched Go release: `vulncheck.yml` runs `govulncheck` on every change and weekly, and fails when the Go version in `go.mod` has a known vulnerability. There are no third-party Go modules and no frontend tooling.
 
 ```bash
 go run .                       # start server on http://0.0.0.0:9000 (run from repo root: templates/ and static/ are read relative to CWD)
@@ -93,9 +93,14 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 | `/api/get-template` | GET | template `WeekPlan` as JSON |
 | `/api/save-template` | POST JSON | replace template, carry the changes into both weeks (`applyTemplateChange`). Every task time must be empty or a real time and is saved as `HH:MM` (`normalizeTemplateTimes`); otherwise 400 and nothing is saved |
 | `/reset-week` | POST form | reset current week from template (keeps ad-hoc), redirect `/`. The settings page's "Nulstil denne uge" button posts here after a `confirm()` |
-| `/set-language` | GET/POST | `lang=da|en`, redirect to Referer |
+| `/set-language` | POST form | `lang=da|en`, redirect to Referer |
 
-`week_target` is `"current"` (default) or `"next"`. All routes are wrapped by `loggingMiddleware`.
+`week_target` is `"current"` (default) or `"next"`. All routes are wrapped by `loggingMiddleware`, then `securityMiddleware`, which keeps other websites out (there is no login, so a page open in a browser at home could otherwise change or read the plan):
+
+- `hostAllowed` answers only an IP address, `localhost`, a name without dots, a home-network name (`localHostSuffixes`: `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.localhost`) or a name in `ALLOWED_HOSTS` (comma-separated, `*` for any); anything else gets 421. This stops DNS rebinding.
+- The standard library's `http.NewCrossOriginProtection()` refuses cross-site POSTs (403), using `Sec-Fetch-Site` and `Origin`. Requests without either header (curl, scripts) pass.
+- A POST to `/api/` must have `Content-Type: application/json` (415). `app.js` sends it on every call; a new `fetch` must too.
+- State changes must be POST: a GET is never checked for its origin. `/set-language` is POST-only for this reason.
 
 ### Templates, translations and frontend
 

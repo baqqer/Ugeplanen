@@ -36,7 +36,7 @@ jobs:
       packages: write
       pull-requests: read
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           # Full history and tags, so git describe can find the last release.

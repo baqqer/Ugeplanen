@@ -1,0 +1,27 @@
+name: Vulnerability check
+
+# Checks the code and the Go version in go.mod against the Go vulnerability
+# database. Runs on every change and weekly, because new advisories for the
+# standard library appear without any change here. When it fails, raise the
+# go line in go.mod to the fixed version it names.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...

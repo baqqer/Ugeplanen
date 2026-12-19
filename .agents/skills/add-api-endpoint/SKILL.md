@@ -55,7 +55,7 @@ http.HandleFunc("/api/<kebab-name>", func(w http.ResponseWriter, r *http.Request
 - Read-only endpoints use `stateMu.RLock()` and copy the data out before encoding.
 - If the template plan changes, re-sync the weeks with `resetWeekPlanToTemplate()` / `resetNextWeekPlanToTemplate()` (this keeps ad-hoc tasks).
 - New tasks need a unique ID (`fmt.Sprintf("task_%d", time.Now().UnixNano())`) and the day must be re-sorted with `sortTasks`.
-- Client side: call it with `fetch` in `static/js/app.js`, check `response.ok`, and show feedback with `showToast`. User-facing messages come from translations via `data-*` attributes.
+- Client side: call it with `fetch` in `static/js/app.js` with `headers: { 'Content-Type': 'application/json' }` (`securityMiddleware` refuses any other body type on `/api/` with 415), check `response.ok`, and show feedback with `showToast`. User-facing messages come from translations via `data-*` attributes. State-changing routes must be POST: `securityMiddleware` only checks POSTs for a cross-site origin.
 - Add the route to the HTTP table in `AGENTS.md`.
 - Add a handler test in `main_test.go` using `httptest`. Tests use a temp `planPath` set up by `TestMain`.
 - Run the `verify-change` skill.

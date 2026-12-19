@@ -2385,3 +2385,126 @@ func TestNewServerTimeouts(t *testing.T) {
 		t.Errorf("server is missing a timeout or header limit: %+v", srv)
 	}
 }
+
+// captureLog runs f at the given log level and returns what it logged.
+func captureLog(t *testing.T, level int, f func()) string {
+	t.Helper()
+	var buf bytes.Buffer
+	oldOut, oldLevel := log.Writer(), logLevel
+	log.SetOutput(&buf)
+	logLevel = level
+	defer func() { log.SetOutput(oldOut); logLevel = oldLevel }()
+	f()
+	return buf.String()
+}
+
+func TestParseLogLevel(t *testing.T) {
+	cases := []struct {
+		in    string
+		level int
+		ok    bool
+	}{
+		{"", levelInfo, true},
+		{"info", levelInfo, true},
+		{"DEBUG", levelDebug, true},
+		{" verbose ", levelDebug, true},
+		{"warn", levelWarn, true},
+		{"warning", levelWarn, true},
+		{"error", levelError, true},
+		{"loud", levelInfo, false},
+	}
+	for _, c := range cases {
+		level, ok := parseLogLevel(c.in)
+		if level != c.level || ok != c.ok {
+			t.Errorf("parseLogLevel(%q) = %d, %v; want %d, %v", c.in, level, ok, c.level, c.ok)
+		}
+	}
+}
+
+func TestLogLevelsFilter(t *testing.T) {
+	logAll := func() {
+		logDebug("d-line")
+		logInfo("i-line")
+		logWarn("w-line")
+		logError("e-line")
+	}
+	want := map[int][]string{
+		levelDebug: {"Debug: d-line", "i-line", "w-line", "e-line"},
+		levelInfo:  {"i-line", "w-line", "e-line"},
+		levelWarn:  {"w-line", "e-line"},
+		levelError: {"e-line"},
+	}
+	for level, lines := range want {
+		out := captureLog(t, level, logAll)
+		if n := strings.Count(out, "\n"); n != len(lines) {
+			t.Errorf("level %s logged %d lines, want %d:\n%s", logLevelNames[level], n, len(lines), out)
+		}
+		for _, l := range lines {
+			if !strings.Contains(out, l) {
+				t.Errorf("level %s: missing %q in:\n%s", logLevelNames[level], l, out)
+			}
+		}
+	}
+}
+
+func TestEditTaskLogsAtDebug(t *testing.T) {
+	stateMu.Lock()
+	oldState := currentState
+	currentState = AppState{}
+	currentState.WeekPlan.Monday.Tasks = []Task{{ID: "a", Title: "Water plants", Time: "08:00", Color: "green"}}
+	stateMu.Unlock()
+	defer func() { stateMu.Lock(); currentState = oldState; stateMu.Unlock() }()
+
+	out := captureLog(t, levelDebug, func() {
+		editTask("monday", "current", "a", false, TaskEdit{Title: "Water flowers", Time: "09:00", Color: "blue"})
+	})
+	if !strings.Contains(out, `"Water plants"`) || !strings.Contains(out, `"Water flowers"`) || !strings.Contains(out, "this week") {
+		t.Errorf("edit log = %q", out)
+	}
+	if out := captureLog(t, levelInfo, func() { editTask("monday", "current", "a", true, TaskEdit{}) }); out != "" {
+		t.Errorf("delete logged at info level: %q", out)
+	}
+}
+
+func TestChangedSettings(t *testing.T) {
+	old := Settings{Language: "en", DaysShown: 0, MotivationMessages: []string{strings.Repeat("x", 300)}}
+	new := old
+	new.Language = "da"
+	new.DaysShown = 3
+	got := changedSettings(old, new)
+	want := []string{`days_shown=3`, `language="da"`}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("changedSettings = %v, want %v", got, want)
+	}
+	new.MotivationMessages = []string{strings.Repeat("y", 300)}
+	got = changedSettings(old, new)
+	for _, c := range got {
+		if strings.HasPrefix(c, "motivation_messages=") && utf8Len(c) > 150 {
+			t.Errorf("long value not shortened: %d runes", utf8Len(c))
+		}
+	}
+}
+
+func utf8Len(s string) int { return len([]rune(s)) }
+
+func TestTemplateChanges(t *testing.T) {
+	var old, new WeekPlan
+	old.Monday.Tasks = []Task{{ID: "1", Title: "A"}, {ID: "2", Title: "B"}, {ID: "3", Title: "C"}}
+	new.Monday.Tasks = []Task{{ID: "1", Title: "A"}, {ID: "2", Title: "B2"}, {ID: "4", Title: "D"}}
+	new.Tuesday.Tasks = []Task{{ID: "5", Title: "E"}}
+	added, changed, removed := templateChanges(old, new)
+	if added != 2 || changed != 1 || removed != 1 {
+		t.Errorf("templateChanges = %d added, %d changed, %d removed; want 2, 1, 1", added, changed, removed)
+	}
+}
+
+func TestMotivationLogsPickAtDebug(t *testing.T) {
+	td := TemplateData{Language: "en", State: AppState{Settings: Settings{MotivationEnabled: true, MotivationMode: "own", MotivationMessages: []string{"Keep going"}}}}
+	out := captureLog(t, levelDebug, func() { td.Motivation() })
+	if !strings.Contains(out, `"Keep going"`) {
+		t.Errorf("motivation log = %q", out)
+	}
+	if out := captureLog(t, levelInfo, func() { td.Motivation() }); out != "" {
+		t.Errorf("motivation logged at info level: %q", out)
+	}
+}

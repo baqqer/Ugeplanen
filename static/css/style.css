@@ -1495,6 +1495,32 @@ select.input-color:focus {
   backdrop-filter: blur(4px);
 }
 
+/* The template editor's copy dialog starts hidden; app.js shows it. */
+#copy-modal {
+  display: none;
+}
+
+.modal-task-desc {
+  margin: 0.5rem 0 1.5rem;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.modal-select-buttons {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1rem;
+}
+
 .modal-content {
   background-color: var(--bg-card);
   border-radius: var(--radius);

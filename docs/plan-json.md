@@ -39,6 +39,7 @@ Ugeplanen keeps everything in one file, `plan.json` (in the working directory, o
 ```
 
 * `week_plan` is this week, `next_week_plan` is next week and `template_plan` is the master template. All three have the same seven days.
+* The app saves a task `title` of at most 200 characters and at most 100 tasks a day. Older files with more still load as they are.
 * `time` is empty or `HH:MM`. `color` is one of `default` (no color), `red`, `green`, `blue`, `yellow` or `purple`. `adhoc: true` marks a one-off task added on the dashboard, and `date` (`YYYY-MM-DD`) is the one day it belongs to; it is dropped from any other week. One-off tasks saved before `date` existed are dated on load from the time in their ID, and dropped if that shows they are from an older week. `template_id` links a week's copy of a template task to the template task it came from (added automatically to older files on load). Times that older versions saved as typed (e.g. `0645`) are turned into `HH:MM` on load.
 * `days_shown` is `0` for this week and next week, or `1` to `7` for that many days starting today.
 * `completion_widgets` lists the completion widgets shown on the dashboard: `all` and/or any task color, shown in the order `all`, `default`, `red`, `green`, `blue`, `yellow`, `purple`. Empty (or missing) shows none. `widgets_include_adhoc` decides whether one-off tasks count; a missing key means `true`.

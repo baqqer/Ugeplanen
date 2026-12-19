@@ -131,18 +131,13 @@ Everything is in `plan.json`. When it sits in a folder you mount, Ugeplanen also
 
 The file format is described in [docs/plan-json.md](docs/plan-json.md).
 
-Ugeplanen has no login, so keep it on your LAN (see the warning at the top). It does refuse requests from other websites, so a web page open on a device at home can't read or change the plan: changes must come from Ugeplanen's own pages, and only the host names above are answered (against DNS rebinding).
+Ugeplanen has no login, so keep it on your LAN (see the warning at the top). It does refuse requests from other websites, so a web page open on a device at home can't read or change the plan: changes must come from Ugeplanen's own pages, and only the host names above are answered (against DNS rebinding). Pages can't be embedded in other sites, a task title is at most 200 characters and a day holds at most 100 tasks.
+
+Each release archive has a `.sha256` file next to it; check a download with `sha256sum -c <archive>.sha256`.
 
 ## Known issues / TODO
 
-From the December 2026 security review, not fixed yet:
-
-- No size limits on requests or task titles: a huge title is saved and slows every save. Add `http.MaxBytesReader` and length caps.
-- No server timeouts (`ReadHeaderTimeout` and friends), so a device can hold connections open.
-- No security headers (`X-Frame-Options`/CSP `frame-ancestors`, `X-Content-Type-Options`, `Referrer-Policy`).
-- `/set-language` redirects to whatever `Referer` says; redirect to the path only.
-- `/static/` lists its folders, and template errors are shown to the browser with file paths.
-- In the Docker image the app user owns its own binary, templates and static files; base images and third-party actions are not pinned by digest or commit SHA; release archives have no checksums.
+- The GitHub Actions in the workflows are pinned by version tag, not by commit SHA, so a moved tag would run new code in the release job. Pin them to full SHAs (Dependabot keeps SHA pins up to date).
 
 Found a bug or have an idea? [Open an issue](https://github.com/baqqer/Ugeplanen/issues).
 

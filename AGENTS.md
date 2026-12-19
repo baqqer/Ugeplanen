@@ -30,8 +30,8 @@ static/                 # Served as-is under /static/ (no build step)
   css/style.css         #   All styling (CSS variables, light/dark, responsive)
   js/app.js             #   All client JS (device detection, swipe view, quick-add, edit mode, settings, template editor)
 docs/                   # plan-json.md (plan.json schema) and screenshots/ used by README.md
-Dockerfile              # Multi-stage build -> alpine, runs as non-root user `ugeplanen`, port 9000
-.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, sets :latest) / dev-image.yml (main after CI, :dev, :<last tag>-dev.<PR number>.<run number> and :sha-*) / vulncheck.yml (govulncheck on push, PRs and weekly) / cleanup-images.yml (weekly and by hand: deletes dev builds but the newest 10 and untagged versions, never :dev, :latest or release tags; by hand it is a dry run by default)
+Dockerfile              # Multi-stage build -> alpine (base images pinned by digest, Go in step with go.mod), runs as non-root user `ugeplanen`, port 9000; code stays root-owned, /app is root:ugeplanen 1775 so the app can add plan.json and backups but not change its own files
+.github/workflows/      # ci.yml (gofmt, vet, race tests, cross-builds, docker build) / release.yml (on tags v*, a .sha256 per archive, sets :latest) / dev-image.yml (main after CI, :dev, :<last tag>-dev.<PR number>.<run number> and :sha-*) / vulncheck.yml (govulncheck on push, PRs and weekly) / cleanup-images.yml (weekly and by hand: deletes dev builds but the newest 10 and untagged versions, never :dev, :latest or release tags; by hand it is a dry run by default)
 .agents/skills/         # Task playbooks for agents (see Skills below)
 CLAUDE.md               # Pointer only: imports AGENTS.md
 .claude/skills          # Pointer only: symlink to .agents/skills
@@ -93,14 +93,17 @@ Before finishing a change, run `go vet ./...` and `go test -race ./...` and make
 | `/api/get-template` | GET | template `WeekPlan` as JSON |
 | `/api/save-template` | POST JSON | replace template, carry the changes into both weeks (`applyTemplateChange`). Every task time must be empty or a real time and is saved as `HH:MM` (`normalizeTemplateTimes`); otherwise 400 and nothing is saved |
 | `/reset-week` | POST form | reset current week from template (keeps ad-hoc), redirect `/`. The settings page's "Nulstil denne uge" button posts here after a `confirm()` |
-| `/set-language` | POST form | `lang=da|en`, redirect to Referer |
+| `/set-language` | POST form | `lang=da|en`, redirect to the Referer's path |
 
 `week_target` is `"current"` (default) or `"next"`. All routes are wrapped by `loggingMiddleware`, then `securityMiddleware`, which keeps other websites out (there is no login, so a page open in a browser at home could otherwise change or read the plan):
 
 - `hostAllowed` answers only an IP address, `localhost`, a name without dots, a home-network name (`localHostSuffixes`: `.local`, `.lan`, `.home`, `.home.arpa`, `.internal`, `.localhost`) or a name in `ALLOWED_HOSTS` (comma-separated, `*` for any); anything else gets 421. This stops DNS rebinding.
 - The standard library's `http.NewCrossOriginProtection()` refuses cross-site POSTs (403), using `Sec-Fetch-Site` and `Origin`. Requests without either header (curl, scripts) pass.
 - A POST to `/api/` must have `Content-Type: application/json` (415). `app.js` sends it on every call; a new `fetch` must too.
-- State changes must be POST: a GET is never checked for its origin. `/set-language` is POST-only for this reason.
+- State changes must be POST: a GET is never checked for its origin. `/set-language` is POST-only for this reason, and redirects only to the Referer's path (`localRedirect`).
+- Every request body is capped at `maxBodyBytes` (1 MiB), and every response gets `setSecurityHeaders`: a strict `contentSecurityPolicy` (scripts, styles and images from Ugeplanen only, no framing), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: same-origin`. **The CSP blocks inline `<script>`, `<style>`, `style="…"` and `on…=` attributes in templates** (`TestNoInlineStylesOrScripts`): put styles in `style.css` and scripts in `app.js`. Setting `element.style` from `app.js` is fine.
+- Task titles are at most `maxTitleLen` (200) characters (`titleTooLong`; the title fields carry the same `maxlength`), day names `maxDayNameLen`, and a day holds at most `maxTasksPerDay` (100) tasks (`addQuickTask`, `checkTemplateLimits`). Over a limit gives 400.
+- The server is built by `newServer` with read, write, idle and header timeouts. `/static/` doesn't list folders (`noDirListing`), and template errors are logged, not shown.
 
 ### Templates, translations and frontend
 

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -2211,5 +2213,175 @@ func TestSecurityMiddleware(t *testing.T) {
 				t.Errorf("handler reached = %v with status %d", reached, rec.Code)
 			}
 		})
+	}
+}
+
+func TestInputLimits(t *testing.T) {
+	if titleTooLong(strings.Repeat("æ", maxTitleLen)) {
+		t.Error("a title of exactly maxTitleLen characters should be allowed")
+	}
+	if !titleTooLong(strings.Repeat("a", maxTitleLen+1)) {
+		t.Error("a title over maxTitleLen should be too long")
+	}
+
+	var tpl WeekPlan
+	if msg := checkTemplateLimits(&tpl); msg != "" {
+		t.Errorf("empty template refused: %s", msg)
+	}
+	tpl.Monday.Tasks = []Task{{Title: strings.Repeat("x", maxTitleLen+1)}}
+	if checkTemplateLimits(&tpl) == "" {
+		t.Error("expected a long template title to be refused")
+	}
+	tpl.Monday.Tasks = make([]Task, maxTasksPerDay+1)
+	if checkTemplateLimits(&tpl) == "" {
+		t.Error("expected too many template tasks on one day to be refused")
+	}
+	tpl.Monday.Tasks = nil
+	tpl.Friday.DayNameEn = strings.Repeat("F", maxDayNameLen+1)
+	if checkTemplateLimits(&tpl) == "" {
+		t.Error("expected a long day name to be refused")
+	}
+
+	// A full day takes no more tasks; other days still do.
+	stateMu.Lock()
+	currentState = AppState{}
+	currentState.WeekPlan.Monday.Tasks = make([]Task, maxTasksPerDay)
+	stateMu.Unlock()
+	if _, ok := addQuickTask("monday", "", "One too many", "default", "current", false); ok {
+		t.Error("expected a full day to refuse a new task")
+	}
+	if _, ok := addQuickTask("monday", "", "Recurring", "default", "current", true); ok {
+		t.Error("expected a recurring task to be refused when this week's day is full")
+	}
+	if _, ok := addQuickTask("tuesday", "", "Fine", "default", "current", false); !ok {
+		t.Error("expected a day with room to take a task")
+	}
+	stateMu.RLock()
+	tplTasks := len(currentState.TemplatePlan.Monday.Tasks)
+	stateMu.RUnlock()
+	if tplTasks != 0 {
+		t.Errorf("a refused recurring task still reached the template (%d tasks)", tplTasks)
+	}
+
+	// The forms limit titles to the same length as the server.
+	for _, page := range []string{"templates/dashboard.html", "templates/manage_templates.html"} {
+		b, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := fmt.Sprintf(`maxlength="%d"`, maxTitleLen); strings.Count(string(b), want) != 2 {
+			t.Errorf("%s: expected 2 title fields with %s", page, want)
+		}
+	}
+}
+
+func TestSecurityHeadersAndBodyLimit(t *testing.T) {
+	var readErr error
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, readErr = io.ReadAll(r.Body)
+		w.WriteHeader(http.StatusOK)
+	})
+	h := securityMiddleware(next, nil)
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
+
+	for _, host := range []string{"192.168.1.20:9000", "attacker.example"} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest("GET", "/", nil)
+		req.Host = host
+		h.ServeHTTP(rec, req)
+		for k, want := range map[string]string{
+			"X-Frame-Options":        "DENY",
+			"X-Content-Type-Options": "nosniff",
+			"Referrer-Policy":        "same-origin",
+		} {
+			if got := rec.Header().Get(k); got != want {
+				t.Errorf("host %s: %s = %q, want %q", host, k, got, want)
+			}
+		}
+		csp := rec.Header().Get("Content-Security-Policy")
+		for _, part := range []string{"script-src 'self'", "style-src 'self'", "frame-ancestors 'none'", "form-action 'self'"} {
+			if !strings.Contains(csp, part) {
+				t.Errorf("host %s: CSP %q lacks %q", host, csp, part)
+			}
+		}
+	}
+
+	// A body over maxBodyBytes can't be read whole.
+	big := strings.NewReader(`{"title":"` + strings.Repeat("a", maxBodyBytes) + `"}`)
+	req := httptest.NewRequest("POST", "/api/add-task", big)
+	req.Host = "localhost:9000"
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	var tooLarge *http.MaxBytesError
+	if !errors.As(readErr, &tooLarge) {
+		t.Errorf("expected a MaxBytesError for a big body, got %v", readErr)
+	}
+	readErr = nil
+	req = httptest.NewRequest("POST", "/api/add-task", strings.NewReader(`{"title":"ok"}`))
+	req.Host = "localhost:9000"
+	req.Header.Set("Content-Type", "application/json")
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	if readErr != nil {
+		t.Errorf("small body: %v", readErr)
+	}
+}
+
+func TestNoInlineStylesOrScripts(t *testing.T) {
+	// The CSP allows no inline style attributes, <style> blocks, inline
+	// scripts or event handler attributes, so the pages must not use them.
+	bad := regexp.MustCompile(`(?i)\sstyle="|<style|<script>|\son[a-z]+="`)
+	pages, _ := filepath.Glob("templates/*.html")
+	for _, page := range pages {
+		b, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := bad.Find(b); m != nil {
+			t.Errorf("%s uses %q, which the Content-Security-Policy blocks", page, m)
+		}
+	}
+}
+
+func TestLocalRedirect(t *testing.T) {
+	cases := map[string]string{
+		"":                                   "/",
+		"http://192.168.1.20:9000/settings":  "/settings",
+		"http://192.168.1.20:9000/?a=1&b=2":  "/?a=1&b=2",
+		"http://192.168.1.20:9000":           "/",
+		"https://evil.example/":              "/",
+		"https://evil.example/phish?x=1":     "/phish?x=1",
+		"http://192.168.1.20:9000//evil.com": "/",
+		"http://192.168.1.20:9000/\\evil":    "/",
+		"javascript:alert(1)":                "/",
+		"%zz":                                "/",
+	}
+	for in, want := range cases {
+		if got := localRedirect(in); got != want {
+			t.Errorf("localRedirect(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestNoDirListing(t *testing.T) {
+	h := http.StripPrefix("/static/", noDirListing(http.FileServer(http.Dir("./static"))))
+	for path, want := range map[string]int{
+		"/static/":              http.StatusNotFound,
+		"/static/css/":          http.StatusNotFound,
+		"/static/css/style.css": http.StatusOK,
+		"/static/js/app.js":     http.StatusOK,
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != want {
+			t.Errorf("GET %s = %d, want %d", path, rec.Code, want)
+		}
+	}
+}
+
+func TestNewServerTimeouts(t *testing.T) {
+	srv := newServer(":0", http.NotFoundHandler())
+	if srv.ReadHeaderTimeout <= 0 || srv.ReadTimeout <= 0 || srv.WriteTimeout <= 0 || srv.IdleTimeout <= 0 || srv.MaxHeaderBytes <= 0 {
+		t.Errorf("server is missing a timeout or header limit: %+v", srv)
 	}
 }

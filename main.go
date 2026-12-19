@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // Task represents a single duty/task in a day.
@@ -1040,6 +1042,42 @@ func applyTemplateChange(target *WeekPlan, oldTpl, newTpl WeekPlan) {
 // ensureTemplateIDs gives every template task a unique ID. The template editor
 // sends IDs for its rows, but an empty or repeated ID would break the links
 // from the weeks' copies (TemplateID).
+// Limits on what the dashboard and the template editor may save, so one
+// request can't make plan.json huge (it is rewritten on every tap). The forms
+// carry the same maxlength (maxTitleLen) so a normal user never hits them.
+const (
+	maxBodyBytes   = 1 << 20 // largest request body accepted, in bytes
+	maxTitleLen    = 200     // characters in a task title
+	maxDayNameLen  = 40      // characters in a day name
+	maxTasksPerDay = 100     // tasks on one day of a week or the template
+)
+
+// titleTooLong reports whether a task title is longer than maxTitleLen characters.
+func titleTooLong(title string) bool {
+	return utf8.RuneCountInString(title) > maxTitleLen
+}
+
+// checkTemplateLimits returns why a template sent by the template editor is
+// too big (a title, a day name or a day's task count over its limit), or ""
+// when it is within the limits.
+func checkTemplateLimits(tpl *WeekPlan) string {
+	for _, d := range tpl.Days() {
+		day := tpl.DayByKey(d.Key)
+		if utf8.RuneCountInString(day.DayNameDa) > maxDayNameLen || utf8.RuneCountInString(day.DayNameEn) > maxDayNameLen {
+			return "Day name is too long"
+		}
+		if len(day.Tasks) > maxTasksPerDay {
+			return "Too many tasks on one day"
+		}
+		for _, t := range day.Tasks {
+			if titleTooLong(t.Title) {
+				return "Title is too long"
+			}
+		}
+	}
+	return ""
+}
+
 // normalizeTemplateTimes checks every task time in a template sent by the
 // template editor and saves it as HH:MM (see normalizeTime). It returns false
 // when a time isn't a real time, so the template can be refused as a whole.
@@ -1856,7 +1894,7 @@ func editTask(dayKey, weekTarget, taskID string, remove bool, e TaskEdit) bool {
 // addQuickTask adds a task from the dashboard's quick-add form. An ad-hoc task
 // (with the given color) goes on that day of this week or next week (weekTarget). A recurring task goes
 // on that weekday in the template, this week and next week. It returns false
-// for an unknown day. It takes stateMu itself; the caller saves the plan.
+// for an unknown day, or when one of those days already has maxTasksPerDay tasks. It takes stateMu itself; the caller saves the plan.
 func addQuickTask(dayKey, timeStr, title, color, weekTarget string, recurring bool) (Task, bool) {
 	stateMu.Lock()
 	defer stateMu.Unlock()
@@ -1872,7 +1910,7 @@ func addQuickTask(dayKey, timeStr, title, color, weekTarget string, recurring bo
 	days := make([]*Day, 0, len(plans))
 	for _, plan := range plans {
 		day := plan.DayByKey(dayKey)
-		if day == nil {
+		if day == nil || len(day.Tasks) >= maxTasksPerDay {
 			return Task{}, false
 		}
 		days = append(days, day)
@@ -2023,6 +2061,64 @@ func parseAllowedHosts(env string) []string {
 	return hosts
 }
 
+// contentSecurityPolicy only lets pages load scripts, styles and images from
+// Ugeplanen itself (no inline scripts or style attributes), never be framed by
+// another site, and only post forms back to Ugeplanen. Inline SVG icons and
+// styles set from app.js are allowed by it.
+const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+	"object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+// setSecurityHeaders adds the browser security headers every response gets:
+// the CSP above, no framing (clickjacking), no MIME sniffing and no full
+// Referer to other sites.
+func setSecurityHeaders(h http.Header) {
+	h.Set("Content-Security-Policy", contentSecurityPolicy)
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "same-origin")
+}
+
+// noDirListing serves files but answers 404 for a folder, so /static/ doesn't
+// list its contents.
+func noDirListing(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "" || strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// localRedirect turns a Referer into a redirect target on this server: its
+// path and query only, so a Referer from another site can't send the browser
+// there (open redirect). Anything unusable gives "/".
+func localRedirect(referer string) string {
+	u, err := url.Parse(referer)
+	if err != nil || !strings.HasPrefix(u.Path, "/") || strings.HasPrefix(u.Path, "//") || strings.Contains(u.Path, "\\") {
+		return "/"
+	}
+	target := u.EscapedPath()
+	if u.RawQuery != "" {
+		target += "?" + u.RawQuery
+	}
+	return target
+}
+
+// newServer sets up the HTTP server with timeouts, so a slow or stuck client
+// can't hold connections open forever (slowloris).
+func newServer(addr string, handler http.Handler) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
+}
+
 // refusedHosts remembers which unknown Host names have been logged, so a
 // refused name is logged once rather than on every request.
 var refusedHosts sync.Map
@@ -2034,10 +2130,15 @@ var refusedHosts sync.Map
 //   - refuses cross-site POSTs (the standard library's
 //     CrossOriginProtection, using Sec-Fetch-Site and Origin), with 403;
 //   - refuses a POST to /api/ whose body isn't JSON, with 415. A web page can
-//     send text/plain to another site without asking first, but not JSON.
+//     send text/plain to another site without asking first, but not JSON;
+//   - caps every request body at maxBodyBytes;
+//   - sets the security headers (setSecurityHeaders) on every response.
 func securityMiddleware(next http.Handler, allowedHosts []string) http.Handler {
 	crossOrigin := http.NewCrossOriginProtection()
 	checked := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		}
 		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/") {
 			mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			if err != nil || mediaType != "application/json" {
@@ -2049,6 +2150,7 @@ func securityMiddleware(next http.Handler, allowedHosts []string) http.Handler {
 	})
 	protected := crossOrigin.Handler(checked)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		setSecurityHeaders(w.Header())
 		if !hostAllowed(r.Host, allowedHosts) {
 			if _, seen := refusedHosts.LoadOrStore(r.Host, true); !seen {
 				log.Printf("Refused request for unknown host %q. To allow it, add it to ALLOWED_HOSTS.", r.Host)
@@ -2071,7 +2173,7 @@ func main() {
 
 	// Serve static files
 	fs := http.FileServer(http.Dir("./static"))
-	http.Handle("/static/", http.StripPrefix("/static/", fs))
+	http.Handle("/static/", http.StripPrefix("/static/", noDirListing(fs)))
 
 	// Template mapping with a dynamic Day Name Translation func
 	funcMap := template.FuncMap{
@@ -2102,7 +2204,8 @@ func main() {
 
 		tmpl, err := parsePage("dashboard.html", funcMap)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("Template error: %v", err), http.StatusInternalServerError)
+			log.Printf("Template error: %v", err)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
 
@@ -2117,7 +2220,8 @@ func main() {
 	http.HandleFunc("/settings", func(w http.ResponseWriter, r *http.Request) {
 		tmpl, err := parsePage("settings.html", funcMap)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("Template error: %v", err), http.StatusInternalServerError)
+			log.Printf("Template error: %v", err)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
 
@@ -2132,7 +2236,8 @@ func main() {
 	http.HandleFunc("/templates", func(w http.ResponseWriter, r *http.Request) {
 		tmpl, err := parsePage("manage_templates.html", funcMap)
 		if err != nil {
-			http.Error(w, fmt.Sprintf("Template error: %v", err), http.StatusInternalServerError)
+			log.Printf("Template error: %v", err)
+			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
 
@@ -2284,6 +2389,10 @@ func main() {
 			http.Error(w, "Title is required", http.StatusBadRequest)
 			return
 		}
+		if titleTooLong(req.Title) {
+			http.Error(w, "Title is too long", http.StatusBadRequest)
+			return
+		}
 
 		timeStr, ok := normalizeTime(req.Time)
 		if !ok {
@@ -2293,7 +2402,7 @@ func main() {
 
 		newTask, added := addQuickTask(req.Day, timeStr, req.Title, normalizeColor(req.Color), req.WeekTarget, req.Recurring)
 		if !added {
-			http.Error(w, "Invalid day", http.StatusBadRequest)
+			http.Error(w, "Invalid day, or the day is full", http.StatusBadRequest)
 			return
 		}
 
@@ -2366,6 +2475,10 @@ func main() {
 			http.Error(w, "Title is required", http.StatusBadRequest)
 			return
 		}
+		if titleTooLong(title) {
+			http.Error(w, "Title is too long", http.StatusBadRequest)
+			return
+		}
 		timeStr, ok := normalizeTime(req.Time)
 		if !ok {
 			http.Error(w, "Invalid time", http.StatusBadRequest)
@@ -2435,6 +2548,10 @@ func main() {
 			return
 		}
 
+		if msg := checkTemplateLimits(&req); msg != "" {
+			http.Error(w, msg, http.StatusBadRequest)
+			return
+		}
 		if !normalizeTemplateTimes(&req) {
 			http.Error(w, "Invalid time", http.StatusBadRequest)
 			return
@@ -2479,12 +2596,8 @@ func main() {
 			log.Printf("Error saving language: %v", err)
 		}
 
-		// Redirect back to referring page or homepage
-		referer := r.Header.Get("Referer")
-		if referer == "" {
-			referer = "/"
-		}
-		http.Redirect(w, r, referer, http.StatusSeeOther)
+		// Redirect back to the referring page, or the dashboard
+		http.Redirect(w, r, localRedirect(r.Header.Get("Referer")), http.StatusSeeOther)
 	})
 
 	port := "9000"
@@ -2502,7 +2615,8 @@ func main() {
 		log.Printf("Extra allowed host names (ALLOWED_HOSTS): %s", strings.Join(allowedHosts, ", "))
 	}
 
-	if err := http.ListenAndServe("0.0.0.0:"+port, loggingMiddleware(securityMiddleware(http.DefaultServeMux, allowedHosts))); err != nil {
+	srv := newServer("0.0.0.0:"+port, loggingMiddleware(securityMiddleware(http.DefaultServeMux, allowedHosts)))
+	if err := srv.ListenAndServe(); err != nil {
 		log.Fatalf("Server failed: %v", err)
 	}
 }

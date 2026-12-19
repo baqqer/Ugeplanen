@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=41">
+  <link rel="stylesheet" href="/static/css/style.css?v=42">
 </head>
 <body class="dashboard" data-today-key="{{ .TodayKey }}">
   <div class="container">
@@ -175,7 +175,7 @@
                 <span>{{ .EveryDay "every_day" }}</span>
               </label>
             </div>
-            <textarea class="quick-add-title" rows="2" placeholder="{{ index $r.Trans "add_task_this_day" }}" aria-label="{{ index $r.Trans "task" }}" required></textarea>
+            <textarea class="quick-add-title" rows="2" maxlength="200" placeholder="{{ index $r.Trans "add_task_this_day" }}" aria-label="{{ index $r.Trans "task" }}" required></textarea>
             <div class="quick-add-colors" role="radiogroup" aria-label="{{ index $r.Trans "color" }}">
               {{ range $c := $r.TaskColors }}
               <label class="quick-add-color" title="{{ index $r.Trans (printf "color_%s" $c) }}">
@@ -195,7 +195,7 @@
             </div>
           </div>
           <div class="task-edit-form" hidden data-confirm-delete="{{ index $r.Trans "confirm_delete_adhoc" }}">
-            <textarea class="task-edit-title" rows="2" aria-label="{{ index $r.Trans "task" }}" required></textarea>
+            <textarea class="task-edit-title" rows="2" maxlength="200" aria-label="{{ index $r.Trans "task" }}" required></textarea>
             <div class="quick-add-colors" role="radiogroup" aria-label="{{ index $r.Trans "color" }}">
               {{ range $c := $r.TaskColors }}
               <label class="quick-add-color" title="{{ index $r.Trans (printf "color_%s" $c) }}">

@@ -120,6 +120,7 @@ Run it from a folder that has `templates/` and `static/` next to the binary. It 
 | `PLAN_PATH` | Where to keep `plan.json`. Defaults to the working directory (`/app/plan.json` in the container). |
 | Port | Always 9000 inside the container. Map it to another port with `-p 8080:9000`. |
 | `ALLOWED_HOSTS` | Extra host names that may open Ugeplanen, separated by commas, e.g. `plan.example.com` behind a reverse proxy. Not needed for an IP address, `localhost`, a name without dots (`nas`) or a home-network name ending in `.local`, `.lan`, `.home`, `.home.arpa` or `.internal`. Any other name gets "Unknown host name". `*` allows every name. |
+| `LOG_LEVEL` | How much goes in the log: `debug`, `info` (the default), `warn` or `error`. `info` logs every request and startup; `debug` adds what each change did (task done, added, edited or deleted, settings and template changes), each save and backup, and the motivational message the dashboard opened with. The browser moves on to the next message itself, so those changes aren't logged. `warn` and `error` log only problems. |
 
 Everything else (language, theme, layout, progress circles, messages) is set on the settings page in the app.
 

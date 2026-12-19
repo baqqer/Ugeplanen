@@ -500,7 +500,7 @@ func loadPlan() error {
 		// An empty plan.json is either a new install or a save cut off by a
 		// power cut. A backup means it was in use, so restore that.
 		if name, data, ok := newestValidBackup(); ok {
-			log.Printf("Warning: %s is empty. Restoring it from the backup %s.", planPath, name)
+			logWarn("Warning: %s is empty. Restoring it from the backup %s.", planPath, name)
 			file = data
 			restored = true
 			restoredFrom = strings.TrimPrefix(name, backupPrefix())
@@ -575,7 +575,7 @@ func loadPlan() error {
 			if !found {
 				return err
 			}
-			log.Printf("Warning: %s can't be read (%v). Restoring it from the backup %s.", planPath, err, name)
+			logWarn("Warning: %s can't be read (%v). Restoring it from the backup %s.", planPath, err, name)
 			restoredFrom = strings.TrimPrefix(name, backupPrefix())
 			backupCorruptPlan(file)
 			currentState = AppState{}
@@ -584,7 +584,7 @@ func loadPlan() error {
 			}
 			valid = data
 		} else {
-			log.Printf("Warning: %s has %d bytes of leftover data after the plan (%v). Loading the plan and dropping the leftover.", planPath, len(file)-len(valid), err)
+			logWarn("Warning: %s has %d bytes of leftover data after the plan (%v). Loading the plan and dropping the leftover.", planPath, len(file)-len(valid), err)
 			backupCorruptPlan(file)
 			currentState = AppState{}
 			if err = json.Unmarshal(valid, &currentState); err != nil {
@@ -683,10 +683,13 @@ func loadPlan() error {
 		errSave := savePlanAtomic()
 		stateMu.Lock()
 		if errSave != nil {
-			log.Printf("Warning: could not rewrite repaired %s: %v", planPath, errSave)
+			logWarn("Warning: could not rewrite repaired %s: %v", planPath, errSave)
 		}
 	}
 
+	logDebug("Loaded %s: %d tasks this week, %d next week, %d in the template, saved week %d-W%02d, language %s.",
+		planPath, countTasks(currentState.WeekPlan), countTasks(currentState.NextWeekPlan), countTasks(currentState.TemplatePlan),
+		currentState.LastWeekYear, currentState.LastWeekNum, currentState.Settings.Language)
 	return nil
 }
 
@@ -719,10 +722,10 @@ func trimTrailingData(file []byte) (valid []byte, ok bool) {
 func backupCorruptPlan(file []byte) {
 	backup := fmt.Sprintf("%s.corrupt-%s", planPath, time.Now().Format("20060102-150405"))
 	if err := os.WriteFile(backup, file, 0644); err != nil {
-		log.Printf("Warning: could not save a copy of the damaged plan to %s: %v", backup, err)
+		logWarn("Warning: could not save a copy of the damaged plan to %s: %v", backup, err)
 		return
 	}
-	log.Printf("Saved a copy of the damaged plan to %s", backup)
+	logWarn("Saved a copy of the damaged plan to %s", backup)
 }
 
 // savePlanAtomic writes current state atomically to plan.json
@@ -731,6 +734,7 @@ func savePlanAtomic() error {
 	// leave the tail of a longer save after a shorter one, corrupting the file.
 	saveMu.Lock()
 	defer saveMu.Unlock()
+	start := time.Now()
 
 	stateMu.RLock()
 	data, err := json.MarshalIndent(currentState, "", "  ")
@@ -742,6 +746,11 @@ func savePlanAtomic() error {
 	if err := writePlan(data); err != nil {
 		return err
 	}
+	how := "atomically"
+	if writeInPlace {
+		how = "in place"
+	}
+	logDebug("Saved %s %s (%d bytes, %.3fms).", planPath, how, len(data), float64(time.Since(start).Nanoseconds())/1e6)
 	requestSync()
 	dailyBackup(data)
 	return nil
@@ -792,7 +801,7 @@ func writePlan(data []byte) error {
 // why once. Call it with saveMu held.
 func switchToInPlace(reason string) {
 	writeInPlace = true
-	log.Printf("Note: %s can't be saved atomically: %s. This is normal when only the file is mounted into a container. Saves now write it in place; mount its folder instead to get atomic saves.", planPath, reason)
+	logWarn("Note: %s can't be saved atomically: %s. This is normal when only the file is mounted into a container. Saves now write it in place; mount its folder instead to get atomic saves.", planPath, reason)
 }
 
 // syncRequests asks syncLoop to flush plan.json to disk. It holds at most one
@@ -813,8 +822,10 @@ func requestSync() {
 // (up to about 30 seconds) to the time one flush takes.
 func syncLoop() {
 	for range syncRequests {
+		start := time.Now()
 		syncPath(planPath)
 		syncPath(filepath.Dir(planPath))
+		logDebug("Flushed %s to disk (%.3fms).", planPath, float64(time.Since(start).Nanoseconds())/1e6)
 	}
 }
 
@@ -857,12 +868,14 @@ func dailyBackup(data []byte) {
 	if err != nil {
 		os.Remove(tmp)
 		backupsOff = true
-		log.Printf("Note: can't keep daily backups next to %s (%v). This is normal when only the file is mounted into a container; mount its folder instead to get backups.", planPath, err)
+		logWarn("Note: can't keep daily backups next to %s (%v). This is normal when only the file is mounted into a container; mount its folder instead to get backups.", planPath, err)
 		return
 	}
+	logDebug("Wrote today's backup %s.", name)
 	backups := listBackups()
 	for i := backupsKept; i < len(backups); i++ {
 		os.Remove(backups[i])
+		logDebug("Removed old backup %s (keeping the newest %d).", backups[i], backupsKept)
 	}
 }
 
@@ -1208,20 +1221,22 @@ func checkWeekTransition() {
 	}
 	if currentState.LastWeekNum != week || currentState.LastWeekYear != year {
 		gap := weeksBetween(isoWeekMonday(currentState.LastWeekYear, currentState.LastWeekNum, t.Location()), monday)
-		log.Printf("New week transition detected! From week %d-W%02d to %d-W%02d (%d weeks).", currentState.LastWeekYear, currentState.LastWeekNum, year, week, gap)
+		logInfo("New week transition detected! From week %d-W%02d to %d-W%02d (%d weeks).", currentState.LastWeekYear, currentState.LastWeekNum, year, week, gap)
 		if gap == 1 {
-			log.Println("Shifting NextWeekPlan to WeekPlan and generating new NextWeekPlan from template...")
+			logInfo("Shifting NextWeekPlan to WeekPlan and generating new NextWeekPlan from template...")
 		} else {
-			log.Println("Resetting both weeks to template...")
+			logInfo("Resetting both weeks to template...")
 		}
 		startNewWeek(gap == 1)
 		currentState.LastWeekNum, currentState.LastWeekYear = week, year
 		changed = true
 	}
 	if pruneAdHoc(&currentState.WeekPlan, monday) {
+		logDebug("Tidied this week's one-off tasks (dropped ones for other dates, dated older ones).")
 		changed = true
 	}
 	if pruneAdHoc(&currentState.NextWeekPlan, monday.AddDate(0, 0, 7)) {
+		logDebug("Tidied next week's one-off tasks (dropped ones for other dates, dated older ones).")
 		changed = true
 	}
 	stateMu.Unlock()
@@ -1444,6 +1459,7 @@ func (td TemplateData) Motivation() (m struct{ Show, JSON string }) {
 		return m
 	}
 	m.Show = msgs[rand.IntN(len(msgs))]
+	logDebug("Dashboard shows the motivational message %q (one of %d). The browser picks the next ones itself, every 15 minutes.", m.Show, len(msgs))
 	if b, err := json.Marshal(msgs); err == nil {
 		m.JSON = string(b)
 	}
@@ -1880,10 +1896,14 @@ func editTask(dayKey, weekTarget, taskID string, remove bool, e TaskEdit) bool {
 		if day.Tasks[i].ID != taskID {
 			continue
 		}
+		old := day.Tasks[i]
 		if remove {
 			day.Tasks = append(day.Tasks[:i], day.Tasks[i+1:]...)
+			logDebug("Deleted task %q on %s (%s).", old.Title, dayKey, weekName(weekTarget))
 		} else {
 			e.apply(&day.Tasks[i])
+			t := day.Tasks[i]
+			logDebug("Edited task on %s (%s): %q at %q in %s is now %q at %q in %s.", dayKey, weekName(weekTarget), old.Title, old.Time, old.Color, t.Title, t.Time, t.Color)
 			sortTasks(day.Tasks)
 		}
 		return true
@@ -1990,6 +2010,126 @@ func (lrw *loggingResponseWriter) Write(b []byte) (int, error) {
 	return lrw.ResponseWriter.Write(b)
 }
 
+// Log levels, chosen at startup with the LOG_LEVEL environment variable. Each
+// level logs its own lines and those of every level above it.
+const (
+	levelDebug = iota // what each change did, saves, backups, the motivational message picked
+	levelInfo         // requests, startup, week changes (the default)
+	levelWarn         // warnings and notes about plan.json only
+	levelError        // errors only
+)
+
+var logLevelNames = []string{"debug", "info", "warn", "error"}
+
+// logLevel is set once in main, before the server starts.
+var logLevel = levelInfo
+
+// parseLogLevel reads a LOG_LEVEL value. An empty value is info; an unknown
+// one is info too, with ok false so main can say so.
+func parseLogLevel(s string) (level int, ok bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "debug", "verbose", "trace":
+		return levelDebug, true
+	case "", "info":
+		return levelInfo, true
+	case "warn", "warning":
+		return levelWarn, true
+	case "error":
+		return levelError, true
+	}
+	return levelInfo, false
+}
+
+func logAt(level int, format string, args ...any) {
+	if logLevel <= level {
+		log.Printf(format, args...)
+	}
+}
+
+// logDebug logs details that only help when looking into a problem. Its lines
+// start with "Debug:" so they stand out from the default ones.
+func logDebug(format string, args ...any) { logAt(levelDebug, "Debug: "+format, args...) }
+func logInfo(format string, args ...any)  { logAt(levelInfo, format, args...) }
+func logWarn(format string, args ...any)  { logAt(levelWarn, format, args...) }
+func logError(format string, args ...any) { logAt(levelError, format, args...) }
+
+// weekName names a week_target in log lines.
+func weekName(weekTarget string) string {
+	if weekTarget == "next" {
+		return "next week"
+	}
+	return "this week"
+}
+
+// doneName says whether a task is done, for log lines.
+func doneName(done bool) string {
+	if done {
+		return "done"
+	}
+	return "not done"
+}
+
+// countTasks counts the tasks in a week, for log lines.
+func countTasks(wp WeekPlan) int {
+	n := 0
+	for _, d := range wp.Days() {
+		n += len(d.Day.Tasks)
+	}
+	return n
+}
+
+// changedSettings names the settings that differ between old and new, as
+// their plan.json keys with the new value, for the debug log.
+func changedSettings(old, new Settings) []string {
+	var a, b map[string]json.RawMessage
+	oldJSON, _ := json.Marshal(old)
+	newJSON, _ := json.Marshal(new)
+	json.Unmarshal(oldJSON, &a)
+	json.Unmarshal(newJSON, &b)
+	var changed []string
+	for k, v := range b {
+		if !bytes.Equal(a[k], v) {
+			val := string(v)
+			if r := []rune(val); len(r) > 120 {
+				val = string(r[:120]) + "…"
+			}
+			changed = append(changed, k+"="+val)
+		}
+	}
+	for k := range a {
+		if _, ok := b[k]; !ok {
+			changed = append(changed, k+" removed")
+		}
+	}
+	sort.Strings(changed)
+	return changed
+}
+
+// templateChanges counts the template tasks added, changed and removed
+// between old and new, matched by ID, for the debug log.
+func templateChanges(old, new WeekPlan) (added, changed, removed int) {
+	oldTasks := map[string]Task{}
+	for _, d := range old.Days() {
+		for _, t := range d.Day.Tasks {
+			oldTasks[d.Key+"/"+t.ID] = t
+		}
+	}
+	for _, d := range new.Days() {
+		for _, t := range d.Day.Tasks {
+			k := d.Key + "/" + t.ID
+			o, ok := oldTasks[k]
+			switch {
+			case !ok:
+				added++
+			case o.Title != t.Title || o.Time != t.Time || o.Color != t.Color:
+				changed++
+			}
+			delete(oldTasks, k)
+		}
+	}
+	return added, changed, len(oldTasks)
+}
+
 // loggingMiddleware logs incoming HTTP requests to stdout
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -2004,7 +2144,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 		duration := time.Since(start)
 		durationMs := float64(duration.Nanoseconds()) / 1e6
 
-		log.Printf("[%s] %s %s %s - %d %s (%.3fms)",
+		logInfo("[%s] %s %s %s - %d %s (%.3fms)",
 			start.Format("2006-01-02 15:04:05"),
 			r.RemoteAddr,
 			r.Method,
@@ -2135,6 +2275,10 @@ var refusedHosts sync.Map
 //   - sets the security headers (setSecurityHeaders) on every response.
 func securityMiddleware(next http.Handler, allowedHosts []string) http.Handler {
 	crossOrigin := http.NewCrossOriginProtection()
+	crossOrigin.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		logDebug("Refused a cross-site %s %s (Origin %q, Sec-Fetch-Site %q).", r.Method, r.URL.Path, r.Header.Get("Origin"), r.Header.Get("Sec-Fetch-Site"))
+		http.Error(w, "cross-origin request detected", http.StatusForbidden)
+	}))
 	checked := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
@@ -2142,6 +2286,7 @@ func securityMiddleware(next http.Handler, allowedHosts []string) http.Handler {
 		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/") {
 			mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 			if err != nil || mediaType != "application/json" {
+				logDebug("Refused %s %s: Content-Type is %q, not application/json.", r.Method, r.URL.Path, r.Header.Get("Content-Type"))
 				http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
 				return
 			}
@@ -2153,7 +2298,7 @@ func securityMiddleware(next http.Handler, allowedHosts []string) http.Handler {
 		setSecurityHeaders(w.Header())
 		if !hostAllowed(r.Host, allowedHosts) {
 			if _, seen := refusedHosts.LoadOrStore(r.Host, true); !seen {
-				log.Printf("Refused request for unknown host %q. To allow it, add it to ALLOWED_HOSTS.", r.Host)
+				logWarn("Refused request for unknown host %q. To allow it, add it to ALLOWED_HOSTS.", r.Host)
 			}
 			http.Error(w, "Unknown host name. Open Ugeplanen by its IP address, or add this name to ALLOWED_HOSTS.", http.StatusMisdirectedRequest)
 			return
@@ -2163,6 +2308,11 @@ func securityMiddleware(next http.Handler, allowedHosts []string) http.Handler {
 }
 
 func main() {
+	level, ok := parseLogLevel(os.Getenv("LOG_LEVEL"))
+	logLevel = level
+	if !ok {
+		logWarn("Warning: unknown LOG_LEVEL %q, using info. Use debug, info, warn or error.", os.Getenv("LOG_LEVEL"))
+	}
 	if err := loadPlan(); err != nil {
 		log.Fatalf("Error loading plan database: %v", err)
 	}
@@ -2204,7 +2354,7 @@ func main() {
 
 		tmpl, err := parsePage("dashboard.html", funcMap)
 		if err != nil {
-			log.Printf("Template error: %v", err)
+			logError("Template error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
@@ -2212,7 +2362,7 @@ func main() {
 		data := getTemplateData()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if err := tmpl.Execute(w, data); err != nil {
-			log.Printf("Error rendering dashboard: %v", err)
+			logError("Error rendering dashboard: %v", err)
 		}
 	})
 
@@ -2220,7 +2370,7 @@ func main() {
 	http.HandleFunc("/settings", func(w http.ResponseWriter, r *http.Request) {
 		tmpl, err := parsePage("settings.html", funcMap)
 		if err != nil {
-			log.Printf("Template error: %v", err)
+			logError("Template error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
@@ -2228,7 +2378,7 @@ func main() {
 		data := getTemplateData()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if err := tmpl.Execute(w, data); err != nil {
-			log.Printf("Error rendering settings: %v", err)
+			logError("Error rendering settings: %v", err)
 		}
 	})
 
@@ -2236,7 +2386,7 @@ func main() {
 	http.HandleFunc("/templates", func(w http.ResponseWriter, r *http.Request) {
 		tmpl, err := parsePage("manage_templates.html", funcMap)
 		if err != nil {
-			log.Printf("Template error: %v", err)
+			logError("Template error: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return
 		}
@@ -2244,7 +2394,7 @@ func main() {
 		data := getTemplateData()
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if err := tmpl.Execute(w, data); err != nil {
-			log.Printf("Error rendering template editor: %v", err)
+			logError("Error rendering template editor: %v", err)
 		}
 	})
 
@@ -2275,6 +2425,7 @@ func main() {
 				if t.ID == req.TaskID {
 					day.Tasks[i].Done = req.Done
 					found = true
+					logDebug("Task %q on %s (%s) marked %s.", t.Title, req.Day, weekName(req.WeekTarget), doneName(req.Done))
 					break
 				}
 			}
@@ -2309,7 +2460,7 @@ func main() {
 		}
 
 		if err := savePlanAtomic(); err != nil {
-			log.Printf("Error saving plan: %v", err)
+			logError("Error saving plan: %v", err)
 			http.Error(w, "Failed to save to database", http.StatusInternalServerError)
 			return
 		}
@@ -2328,6 +2479,7 @@ func main() {
 		stateMu.Lock()
 		restoredFrom = ""
 		stateMu.Unlock()
+		logDebug("The restore notice was closed.")
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	})
 
@@ -2350,11 +2502,17 @@ func main() {
 		req.MotivationMessages = normalizeMotivationMessages(req.MotivationMessages)
 
 		stateMu.Lock()
+		changes := changedSettings(currentState.Settings, req)
 		currentState.Settings = req
 		stateMu.Unlock()
+		if len(changes) == 0 {
+			logDebug("Settings saved, nothing changed.")
+		} else {
+			logDebug("Settings saved, changed: %s", strings.Join(changes, ", "))
+		}
 
 		if err := savePlanAtomic(); err != nil {
-			log.Printf("Error saving settings: %v", err)
+			logError("Error saving settings: %v", err)
 			http.Error(w, "Failed to save to database", http.StatusInternalServerError)
 			return
 		}
@@ -2402,12 +2560,18 @@ func main() {
 
 		newTask, added := addQuickTask(req.Day, timeStr, req.Title, normalizeColor(req.Color), req.WeekTarget, req.Recurring)
 		if !added {
+			logDebug("Did not add task %q: unknown day %q, or the day is full.", req.Title, req.Day)
 			http.Error(w, "Invalid day, or the day is full", http.StatusBadRequest)
 			return
 		}
+		if req.Recurring {
+			logDebug("Added recurring task %q (time %q, color %s) every %s, in the template and both weeks.", newTask.Title, newTask.Time, newTask.Color, req.Day)
+		} else {
+			logDebug("Added one-off task %q (time %q, color %s) on %s %s (%s).", newTask.Title, newTask.Time, newTask.Color, req.Day, newTask.Date, weekName(req.WeekTarget))
+		}
 
 		if err := savePlanAtomic(); err != nil {
-			log.Printf("Error saving plan: %v", err)
+			logError("Error saving plan: %v", err)
 			http.Error(w, "Failed to save to database", http.StatusInternalServerError)
 			return
 		}
@@ -2440,7 +2604,7 @@ func main() {
 		}
 
 		if err := savePlanAtomic(); err != nil {
-			log.Printf("Error saving plan: %v", err)
+			logError("Error saving plan: %v", err)
 			http.Error(w, "Failed to save to database", http.StatusInternalServerError)
 			return
 		}
@@ -2492,7 +2656,7 @@ func main() {
 		}
 
 		if err := savePlanAtomic(); err != nil {
-			log.Printf("Error saving plan: %v", err)
+			logError("Error saving plan: %v", err)
 			http.Error(w, "Failed to save to database", http.StatusInternalServerError)
 			return
 		}
@@ -2509,10 +2673,12 @@ func main() {
 		}
 		stateMu.Lock()
 		resetWeekPlanToTemplate()
+		n := countTasks(currentState.WeekPlan)
 		stateMu.Unlock()
+		logDebug("This week was reset to the template (one-off tasks kept), %d tasks now.", n)
 
 		if err := savePlanAtomic(); err != nil {
-			log.Printf("Error saving plan: %v", err)
+			logError("Error saving plan: %v", err)
 		}
 
 		http.Redirect(w, r, "/", http.StatusSeeOther)
@@ -2564,9 +2730,11 @@ func main() {
 		applyTemplateChange(&currentState.WeekPlan, oldTpl, req)
 		applyTemplateChange(&currentState.NextWeekPlan, oldTpl, req)
 		stateMu.Unlock()
+		added, changed, removed := templateChanges(oldTpl, req)
+		logDebug("Template saved: %d tasks added, %d changed, %d removed (%d in all), carried into both weeks.", added, changed, removed, countTasks(req))
 
 		if err := savePlanAtomic(); err != nil {
-			log.Printf("Error saving template plan: %v", err)
+			logError("Error saving template plan: %v", err)
 			http.Error(w, "Failed to save to database", http.StatusInternalServerError)
 			return
 		}
@@ -2591,9 +2759,10 @@ func main() {
 		stateMu.Lock()
 		currentState.Settings.Language = lang
 		stateMu.Unlock()
+		logDebug("Language set to %s.", lang)
 
 		if err := savePlanAtomic(); err != nil {
-			log.Printf("Error saving language: %v", err)
+			logError("Error saving language: %v", err)
 		}
 
 		// Redirect back to the referring page, or the dashboard
@@ -2603,17 +2772,18 @@ func main() {
 	port := "9000"
 	localIP := getLocalIP()
 
-	log.Printf("Ugeplanen %s server is running!", version)
-	log.Printf("-> Local access: http://localhost:%s", port)
+	logInfo("Ugeplanen %s server is running!", version)
+	logInfo("-> Local access: http://localhost:%s", port)
 	if localIP != "localhost" {
-		log.Printf("-> Network access: http://%s:%s", localIP, port)
+		logInfo("-> Network access: http://%s:%s", localIP, port)
 	}
-	log.Printf("Serving on 0.0.0.0:%s to support local network devices.", port)
+	logInfo("Serving on 0.0.0.0:%s to support local network devices.", port)
 
 	allowedHosts := parseAllowedHosts(os.Getenv("ALLOWED_HOSTS"))
 	if len(allowedHosts) > 0 {
-		log.Printf("Extra allowed host names (ALLOWED_HOSTS): %s", strings.Join(allowedHosts, ", "))
+		logInfo("Extra allowed host names (ALLOWED_HOSTS): %s", strings.Join(allowedHosts, ", "))
 	}
+	logInfo("Log level: %s (set LOG_LEVEL to debug, info, warn or error).", logLevelNames[logLevel])
 
 	srv := newServer("0.0.0.0:"+port, loggingMiddleware(securityMiddleware(http.DefaultServeMux, allowedHosts)))
 	if err := srv.ListenAndServe(); err != nil {

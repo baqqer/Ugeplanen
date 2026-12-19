@@ -61,12 +61,16 @@ jobs:
           go build -trimpath -ldflags="-s -w -X main.version=${GITHUB_REF_NAME}" -o "dist/$name/ugeplanen$ext" .
           cp -r templates static LICENSE README.md "dist/$name/"
           cd dist
-          if [ "$GOOS" = "windows" ]; then zip -r "$name.zip" "$name"; else tar czf "$name.tar.gz" "$name"; fi
+          if [ "$GOOS" = "windows" ]; then archive="$name.zip"; zip -r "$archive" "$name"; else archive="$name.tar.gz"; tar czf "$archive" "$name"; fi
+          # Checksum next to each archive, so a download can be checked with
+          # `sha256sum -c <archive>.sha256`.
+          sha256sum "$archive" > "$archive.sha256"
       - uses: softprops/action-gh-release@v3
         with:
           files: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.sha256
           generate_release_notes: true
 
   docker:

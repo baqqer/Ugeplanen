@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ index .Trans "manage_templates" }} - {{ index .Trans "title" }}</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=41">
+  <link rel="stylesheet" href="/static/css/style.css?v=42">
 </head>
 <body class="edit-page templates-page">
   <div class="container">
@@ -40,7 +40,7 @@
               {{ range .Day.Tasks }}
               <tr class="task-row" data-id="{{ .ID }}" data-done="{{ .Done }}" data-color="{{ .Color }}">
                 <td><div class="quick-add-time-field" data-invalid-msg="{{ index $.Trans "invalid_time" }}"><input type="text" class="input-time quick-add-time" value="{{ .Time }}" placeholder="--:--" inputmode="numeric" aria-label="{{ index $.Trans "time_optional" }}"><span class="quick-add-time-hint" aria-hidden="true">--:--</span><button class="btn-clear-time" type="button" title="{{ index $.Trans "clear_time" }}" aria-label="{{ index $.Trans "clear_time" }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></td>
-                <td><input type="text" class="input-title" value="{{ .Title }}" placeholder="{{ index $.Trans "task" }}" aria-label="{{ index $.Trans "task" }}" required></td>
+                <td><input type="text" class="input-title" maxlength="200" value="{{ .Title }}" placeholder="{{ index $.Trans "task" }}" aria-label="{{ index $.Trans "task" }}" required></td>
                 <td>
                   {{ $color := .Color }}<div class="quick-add-colors input-color" role="radiogroup" aria-label="{{ index $.Trans "color" }}">
                     {{ range $c := $.TaskColors }}<label class="quick-add-color" title="{{ index $.Trans (printf "color_%s" $c) }}"><input type="radio" value="{{ $c }}" aria-label="{{ index $.Trans (printf "color_%s" $c) }}"{{ if or (eq $c $color) (and (eq $c "default") (eq $color "")) }} checked{{ end }}><span class="swatch swatch-{{ $c }}" aria-hidden="true"></span></label>{{ end }}
@@ -86,7 +86,7 @@
   <template id="task-row-template">
               <tr class="task-row">
                 <td><div class="quick-add-time-field" data-invalid-msg="{{ index $.Trans "invalid_time" }}"><input type="text" class="input-time quick-add-time" value="" placeholder="--:--" inputmode="numeric" aria-label="{{ index $.Trans "time_optional" }}"><span class="quick-add-time-hint" aria-hidden="true">--:--</span><button class="btn-clear-time" type="button" title="{{ index $.Trans "clear_time" }}" aria-label="{{ index $.Trans "clear_time" }}"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></td>
-                <td><input type="text" class="input-title" value="" placeholder="{{ index $.Trans "task" }}" aria-label="{{ index $.Trans "task" }}" required></td>
+                <td><input type="text" class="input-title" maxlength="200" value="" placeholder="{{ index $.Trans "task" }}" aria-label="{{ index $.Trans "task" }}" required></td>
                 <td>
                   <div class="quick-add-colors input-color" role="radiogroup" aria-label="{{ index $.Trans "color" }}">
                     {{ range $c := $.TaskColors }}<label class="quick-add-color" title="{{ index $.Trans (printf "color_%s" $c) }}"><input type="radio" value="{{ $c }}" aria-label="{{ index $.Trans (printf "color_%s" $c) }}"{{ if eq $c "default" }} checked{{ end }}><span class="swatch swatch-{{ $c }}" aria-hidden="true"></span></label>{{ end }}
@@ -106,12 +106,12 @@
   </template>
 
   <!-- Copy Task Modal -->
-  <div id="copy-modal" class="modal-overlay" style="display: none;">
+  <div id="copy-modal" class="modal-overlay">
     <div class="modal-content">
       <h3>{{ index .Trans "copy_target_title" }}</h3>
-      <p id="copy-modal-task-desc" style="margin: 0.5rem 0 1.5rem; font-style: italic; color: var(--text-secondary);"></p>
+      <p id="copy-modal-task-desc" class="modal-task-desc"></p>
       
-      <div style="display: flex; gap: 0.5rem; margin-bottom: 1rem;">
+      <div class="modal-select-buttons">
         <button id="modal-select-all" class="btn btn-secondary btn-sm" type="button">{{ index .Trans "select_all" }}</button>
         <button id="modal-deselect-all" class="btn btn-secondary btn-sm" type="button">{{ index .Trans "deselect_all" }}</button>
       </div>
@@ -125,7 +125,7 @@
         {{ end }}
       </div>
 
-      <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem; border-top: 1px solid var(--border); padding-top: 1rem;">
+      <div class="modal-footer">
         <button id="modal-cancel-btn" class="btn btn-secondary" type="button">{{ index .Trans "cancel" }}</button>
         <button id="modal-confirm-btn" class="btn btn-primary" type="button" data-success-msg="{{ index .Trans "copy_success" }}">{{ index .Trans "copy" }}</button>
       </div>

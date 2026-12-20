@@ -31,6 +31,38 @@
   /* Completed task box */
   --done-bg: #ecfdf5;
   --done-border: #a7f3d0;
+
+  /* Text and icons drawn on top of a filled color. A color set that changes a
+     fill must keep its "on-" color readable on it. */
+  --on-primary: #ffffff;
+  --on-primary-soft: rgb(255 255 255 / 0.85);
+  --on-primary-wash: rgb(255 255 255 / 0.25);
+  --on-success: #ffffff;
+  --on-danger: #ffffff;
+  --on-color-default: #ffffff;
+  --on-color-red: #0f172a;
+  --on-color-green: #0f172a;
+  --on-color-blue: #0f172a;
+  --on-color-yellow: #0f172a;
+  --on-color-purple: #0f172a;
+  --danger-soft: rgb(239 68 68 / 0.08);
+  --backdrop: rgb(0 0 0 / 0.5);
+  --shadow-button: 0 1px 3px rgb(0 0 0 / 0.2);
+  /* The days on screen in the day bar: a bar along the bottom in light mode */
+  --tab-active-shadow: inset 0 -4px 0 var(--primary);
+
+  /* Size scale: every button, field and tap target uses one of these */
+  --size-sm: 36px;  /* desktop-only mouse targets (day header pencil and +) */
+  --size-md: 44px;  /* buttons, fields, task rows, small icon buttons */
+  --size-lg: 48px;  /* header icon buttons and progress circles */
+
+  /* Text scale */
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.875rem;
+  --fs-base: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.5rem;
 }
 
 /* Dark theme: the "theme" setting puts data-theme="auto|light|dark" on <html>.
@@ -60,6 +92,10 @@
 
     --done-bg: #064e3b;
     --done-border: #047857;
+
+    --on-color-default: #0f172a;
+    --danger-soft: rgb(248 113 113 / 0.12);
+    --tab-active-shadow: inset 0 0 0 1px var(--primary);
   }
 }
 
@@ -87,6 +123,10 @@
 
   --done-bg: #064e3b;
   --done-border: #047857;
+
+  --on-color-default: #0f172a;
+  --danger-soft: rgb(248 113 113 / 0.12);
+  --tab-active-shadow: inset 0 0 0 1px var(--primary);
 }
 
 * {
@@ -134,7 +174,7 @@ header {
 }
 
 header h1 {
-  font-size: 1.5rem;
+  font-size: var(--fs-xl);
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--text-primary);
@@ -146,7 +186,7 @@ header h1 {
 
 .dashboard header h1::before {
   content: "📅";
-  font-size: 1.25rem;
+  font-size: var(--fs-lg);
 }
 
 .controls {
@@ -164,10 +204,10 @@ header h1 {
   justify-content: center;
   gap: 0.5rem;
   font-family: inherit;
-  font-size: 0.875rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   padding: 0.625rem 1.25rem;
-  min-height: 40px;
+  min-height: var(--size-md);
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   cursor: pointer;
@@ -177,7 +217,7 @@ header h1 {
 
 .btn-primary {
   background-color: var(--primary);
-  color: #ffffff;
+  color: var(--on-primary);
 }
 
 .btn-primary:hover {
@@ -197,7 +237,7 @@ header h1 {
 
 .btn-danger {
   background-color: var(--danger);
-  color: #ffffff;
+  color: var(--on-danger);
 }
 
 .btn-danger:hover {
@@ -206,14 +246,14 @@ header h1 {
 
 .btn-sm {
   padding: 0.375rem 0.75rem;
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   min-height: 32px;
 }
 
 /* Square icon-only button (header actions, row actions) */
 .btn-icon {
-  width: 44px;
-  height: 44px;
+  width: var(--size-md);
+  height: var(--size-md);
   min-height: 0;
   padding: 0;
   color: var(--text-secondary);
@@ -224,14 +264,14 @@ header h1 {
 }
 
 .btn-icon.btn-sm {
-  width: 36px;
-  height: 36px;
+  width: var(--size-sm);
+  height: var(--size-sm);
 }
 
 .btn-icon.btn-danger-quiet:hover {
   color: var(--danger);
   border-color: var(--danger);
-  background-color: rgba(239, 68, 68, 0.08);
+  background-color: var(--danger-soft);
 }
 
 /* --- DASHBOARD --- */
@@ -241,7 +281,7 @@ header h1 {
 }
 
 .week-title {
-  font-size: 1.125rem;
+  font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 0.75rem;
@@ -257,7 +297,7 @@ summary.week-title {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 44px;
+  min-height: var(--size-md);
   margin-bottom: 0;
   cursor: pointer;
   list-style: none;
@@ -349,7 +389,7 @@ body.is-tablet .week-section {
 .swipe-day-tab {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 44px;
+  min-height: var(--size-md);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -366,7 +406,7 @@ body.is-tablet .week-section {
 }
 
 .swipe-day-tab-name {
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -375,27 +415,17 @@ body.is-tablet .week-section {
 }
 
 .swipe-day-tab-date {
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   font-weight: 700;
   color: var(--text-primary);
 }
 
-/* The days on screen: a blue outline, no fill, and the page's own text color */
+/* The days on screen: an outline in the accent color, no fill, and the page's
+   own text color; --tab-active-shadow adds a bar along the bottom in light mode */
 .swipe-day-tab.is-active {
   border-color: var(--primary);
-  box-shadow: inset 0 0 0 1px var(--primary);
+  box-shadow: var(--tab-active-shadow);
   color: var(--text-primary);
-}
-
-/* Light mode: a thin outline with a blue bar along the bottom instead */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) .swipe-day-tab.is-active {
-    box-shadow: inset 0 -4px 0 var(--primary);
-  }
-}
-
-:root[data-theme="light"] .swipe-day-tab.is-active {
-  box-shadow: inset 0 -4px 0 var(--primary);
 }
 
 /* Today's tab is always filled, so it stands out from the other days, on
@@ -404,11 +434,11 @@ body.is-tablet .week-section {
 .swipe-day-tab[data-today="true"].is-active {
   background-color: var(--primary);
   border-color: var(--primary);
-  color: rgba(255, 255, 255, 0.9);
+  color: var(--on-primary-soft);
 }
 
 .swipe-day-tab[data-today="true"] .swipe-day-tab-date {
-  color: #ffffff;
+  color: var(--on-primary);
 }
 
 /* Passed days of this week: a little quieter than the days to come */
@@ -523,11 +553,11 @@ body.is-desktop .swipe-day-tab {
 }
 
 body.is-desktop .swipe-day-tab-name {
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
 }
 
 body.is-desktop .swipe-day-tab-date {
-  font-size: 1.125rem;
+  font-size: var(--fs-lg);
 }
 
 /* Arrow buttons: desktop only, at the two ends of the day bar so they never
@@ -537,10 +567,10 @@ body.is-desktop .swipe-day-tab-date {
 }
 
 body.is-desktop .swipe-arrow {
-  flex: 0 0 40px;
+  flex: 0 0 var(--size-md);
   align-self: center;
-  width: 40px;
-  height: 40px;
+  width: var(--size-md);
+  height: var(--size-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -555,7 +585,7 @@ body.is-desktop .swipe-arrow {
 body.is-desktop .swipe-arrow:hover:not(:disabled) {
   background-color: var(--primary);
   border-color: var(--primary);
-  color: #ffffff;
+  color: var(--on-primary);
 }
 
 body.is-desktop .swipe-arrow:disabled {
@@ -603,13 +633,13 @@ body.is-desktop .swipe-arrow:disabled {
 
 .day-name {
   font-weight: 700;
-  font-size: 0.9375rem;
+  font-size: var(--fs-md);
   /* Never split a day name: the edit and + buttons move under it instead */
   overflow-wrap: normal;
 }
 
 .day-date-label {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--text-secondary);
   white-space: nowrap;
@@ -618,11 +648,11 @@ body.is-desktop .swipe-arrow:disabled {
 .day-card.is-today .day-header {
   background-color: var(--primary);
   border-bottom-color: var(--primary);
-  color: #ffffff;
+  color: var(--on-primary);
 }
 
 .day-card.is-today .day-date-label {
-  color: rgba(255, 255, 255, 0.85);
+  color: var(--on-primary-soft);
 }
 
 /* Edit and add buttons, top right of each day */
@@ -634,11 +664,12 @@ body.is-desktop .swipe-arrow:disabled {
   margin-left: auto;
 }
 
-/* The edit button: an outlined circle next to the filled + */
+/* The edit button: an outlined circle next to the filled +, the same size and
+   border. While the day is in edit mode it is filled like the +. */
 .btn-toggle-edit {
   flex-shrink: 0;
-  width: 36px;
-  height: 36px;
+  width: var(--size-sm);
+  height: var(--size-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -651,9 +682,13 @@ body.is-desktop .swipe-arrow:disabled {
   transition: var(--transition);
 }
 
-.btn-toggle-edit:hover,
-.btn-toggle-edit[aria-pressed="true"] {
+.btn-toggle-edit:hover {
   background-color: var(--primary-light);
+}
+
+.btn-toggle-edit[aria-pressed="true"] {
+  background-color: var(--primary);
+  color: var(--on-primary);
 }
 
 .btn-toggle-edit:focus-visible {
@@ -662,14 +697,18 @@ body.is-desktop .swipe-arrow:disabled {
 }
 
 .day-card.is-today .btn-toggle-edit {
-  border-color: #ffffff;
+  border-color: var(--on-primary);
   background-color: transparent;
-  color: #ffffff;
+  color: var(--on-primary);
 }
 
-.day-card.is-today .btn-toggle-edit:hover,
+.day-card.is-today .btn-toggle-edit:hover {
+  background-color: var(--on-primary-wash);
+}
+
 .day-card.is-today .btn-toggle-edit[aria-pressed="true"] {
-  background-color: rgba(255, 255, 255, 0.25);
+  background-color: var(--on-primary);
+  color: var(--primary);
 }
 
 /* Edit mode: tasks show a pencil and open the edit form when tapped */
@@ -701,22 +740,23 @@ body.is-desktop .swipe-arrow:disabled {
 .btn-toggle-quick-add {
   flex-shrink: 0;
   margin-left: auto;
-  width: 36px;
-  height: 36px;
+  width: var(--size-sm);
+  height: var(--size-sm);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: none;
+  border: 2px solid var(--primary);
   border-radius: 50%;
   background-color: var(--primary);
-  color: #ffffff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-button);
   cursor: pointer;
   transition: var(--transition);
 }
 
 .btn-toggle-quick-add:hover {
+  border-color: var(--primary-hover);
   background-color: var(--primary-hover);
 }
 
@@ -725,14 +765,16 @@ body.is-desktop .swipe-arrow:disabled {
   outline-offset: 2px;
 }
 
-/* Today's header is already primary-colored: use a white circle there */
+/* Today's header is already primary-colored: use an on-primary circle there */
 .day-card.is-today .btn-toggle-quick-add {
-  background-color: #ffffff;
+  border-color: var(--on-primary);
+  background-color: var(--on-primary);
   color: var(--primary);
 }
 
 .day-card.is-today .btn-toggle-quick-add:hover {
-  background-color: rgba(255, 255, 255, 0.85);
+  border-color: var(--on-primary-soft);
+  background-color: var(--on-primary-soft);
 }
 
 /* Task list: each task is its own small box, the task color is the left edge */
@@ -804,7 +846,7 @@ body.is-desktop .swipe-arrow:disabled {
 }
 
 .task-time {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
@@ -813,7 +855,7 @@ body.is-desktop .swipe-arrow:disabled {
 }
 
 .task-title {
-  font-size: 0.875rem;
+  font-size: var(--fs-md);
   color: var(--text-primary);
   overflow-wrap: break-word;
   hyphens: auto;
@@ -823,7 +865,7 @@ body.is-desktop .swipe-arrow:disabled {
 
 .adhoc-divider {
   list-style: none;
-  font-size: 0.625rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -835,7 +877,7 @@ body.is-desktop .swipe-arrow:disabled {
   list-style: none;
   color: var(--text-secondary);
   opacity: 0.6;
-  font-size: 0.875rem;
+  font-size: var(--fs-md);
   text-align: center;
   padding: 0.5rem;
 }
@@ -855,7 +897,7 @@ body.is-desktop .swipe-arrow:disabled {
 .task-edit-form textarea {
   flex: 1 1 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--size-sm);
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -914,13 +956,13 @@ body.is-desktop .swipe-arrow:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: var(--size-sm);
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: 4px;
   background-color: var(--bg-card);
   color: var(--text-secondary);
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   font-weight: 500;
   line-height: 1.2;
   text-align: center;
@@ -930,7 +972,7 @@ body.is-desktop .swipe-arrow:disabled {
 .quick-add-kind-option input:checked + span {
   border-color: var(--primary);
   background-color: var(--primary);
-  color: #ffffff;
+  color: var(--on-primary);
 }
 
 .quick-add-kind-option input:focus-visible + span {
@@ -1008,7 +1050,7 @@ body.is-desktop .swipe-arrow:disabled {
 .quick-add-task-form input[type="time"],
 .task-edit-form input[type="time"],
 .edit-tasks-table input[type="time"] {
-  min-height: 36px;
+  min-height: var(--size-sm);
   padding: 0.25rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -1023,7 +1065,7 @@ body.is-desktop .swipe-arrow:disabled {
 /* Desktop browsers don't zoom in on focus, so there the native time field can
    be smaller and still fit a 12-hour time and the clock icon in narrow columns */
 body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
-  font-size: 0.875rem;
+  font-size: var(--fs-md);
 }
 
 .quick-add-task-form input[type="time"]:focus,
@@ -1042,7 +1084,7 @@ body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
   top: 50%;
   transform: translateY(-50%);
   color: var(--text-secondary);
-  font-size: 0.875rem;
+  font-size: var(--fs-md);
   pointer-events: none;
   white-space: nowrap;
   overflow: hidden;
@@ -1064,16 +1106,16 @@ body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
 
 .btn-clear-time {
   display: none;
-  flex: 0 0 36px;
-  width: 36px;
-  min-height: 36px;
+  flex: 0 0 var(--size-sm);
+  width: var(--size-sm);
+  min-height: var(--size-sm);
   align-items: center;
   justify-content: center;
   padding: 0;
   border: none;
   border-radius: 4px;
   background-color: var(--danger);
-  color: #ffffff;
+  color: var(--on-danger);
   cursor: pointer;
 }
 
@@ -1098,9 +1140,9 @@ body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
 .is-mobile .quick-add-actions .btn {
   flex: 1 1 4.5rem;
   min-width: 0;
-  min-height: 36px;
+  min-height: var(--size-sm);
   padding: 0.25rem 0.375rem;
-  font-size: 0.875rem;
+  font-size: var(--fs-md);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1146,8 +1188,18 @@ body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
 }
 
 .checkbox-container input:checked ~ .checkmark {
+  background-color: var(--primary);
+  border-color: var(--primary);
+}
+
+/* Ticking off a task uses the "done" color, other checkboxes the accent */
+.task-item .checkbox-container input:checked ~ .checkmark {
   background-color: var(--success);
   border-color: var(--success);
+}
+
+.task-item .checkbox-container .checkmark:after {
+  border-color: var(--on-success);
 }
 
 .checkmark:after {
@@ -1165,7 +1217,7 @@ body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
   top: 1px;
   width: 4px;
   height: 8px;
-  border: solid white;
+  border: solid var(--on-primary);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
@@ -1205,7 +1257,7 @@ body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
 }
 
 .edit-day-title {
-  font-size: 1rem;
+  font-size: var(--fs-base);
   font-weight: 700;
   color: var(--text-primary);
   margin-bottom: 0.5rem;
@@ -1249,7 +1301,7 @@ body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
 }
 
 .edit-tasks-table th {
-  font-size: 0.6875rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1281,14 +1333,14 @@ body:not(.is-mobile):not(.is-tablet) .quick-add-time-field input[type="time"] {
 .input-title,
 select.input-color {
   width: 100%;
-  min-height: 36px;
+  min-height: var(--size-sm);
   padding: 0.375rem 0.5rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background-color: var(--bg-primary);
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 0.875rem;
+  font-size: var(--fs-md);
 }
 
 select.input-color {
@@ -1366,7 +1418,7 @@ select.input-color:focus {
 }
 
 .settings-section h2 {
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1381,7 +1433,7 @@ select.input-color:focus {
 
 .settings-field > label {
   font-weight: 600;
-  font-size: 0.875rem;
+  font-size: var(--fs-md);
 }
 
 .settings-field select {
@@ -1394,7 +1446,7 @@ select.input-color:focus {
 
 .settings-hint {
   margin: 0;
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   color: var(--text-secondary);
 }
 
@@ -1406,10 +1458,10 @@ select.input-color:focus {
 .settings-checks .checkbox-container {
   display: flex;
   align-items: center;
-  min-height: 40px;
+  min-height: var(--size-md);
   padding-left: 2rem;
   font-weight: 500;
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
 }
 
 .settings-checks .checkmark {
@@ -1429,7 +1481,7 @@ select.input-color:focus {
 
 .restore-notice h2 {
   margin: 0 0 0.5rem;
-  font-size: 1.125rem;
+  font-size: var(--fs-lg);
 }
 
 .restore-notice p {
@@ -1461,7 +1513,7 @@ select.input-color:focus {
   bottom: 20px;
   right: 20px;
   background-color: var(--success);
-  color: white;
+  color: var(--on-success);
   padding: 1rem 1.5rem;
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-lg);
@@ -1487,7 +1539,7 @@ select.input-color:focus {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(0, 0, 0, 0.5);
+  background-color: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1544,7 +1596,7 @@ select.input-color:focus {
 }
 
 .modal-content h3 {
-  font-size: 1.25rem;
+  font-size: var(--fs-lg);
   font-weight: 700;
 }
 
@@ -1595,7 +1647,7 @@ body.is-mobile {
 .is-desktop .task-item,
 .is-tablet .task-item,
 .is-mobile .task-item {
-  min-height: 44px;
+  min-height: var(--size-md);
   padding: 0.5rem 0.375rem 0.5rem 0.5rem;
   align-items: center;
 }
@@ -1605,15 +1657,15 @@ body.is-mobile {
 .is-mobile .btn-toggle-quick-add,
 .is-tablet .btn-toggle-edit,
 .is-mobile .btn-toggle-edit {
-  width: 44px;
-  height: 44px;
+  width: var(--size-md);
+  height: var(--size-md);
 }
 
 .is-desktop .quick-add-color,
 .is-tablet .quick-add-color,
 .is-mobile .quick-add-color {
-  width: 40px;
-  height: 40px;
+  width: var(--size-md);
+  height: var(--size-md);
 }
 
 .is-desktop .quick-add-color .swatch,
@@ -1632,15 +1684,15 @@ body.is-mobile {
 .is-desktop .edit-tasks-table input[type="time"],
 .is-tablet .edit-tasks-table input[type="time"],
 .is-mobile .edit-tasks-table input[type="time"] {
-  min-height: 44px;
+  min-height: var(--size-md);
 }
 
 .is-desktop .btn-clear-time,
 .is-tablet .btn-clear-time,
 .is-mobile .btn-clear-time {
-  flex-basis: 44px;
-  width: 44px;
-  min-height: 44px;
+  flex-basis: var(--size-md);
+  width: var(--size-md);
+  min-height: var(--size-md);
 }
 
 .is-desktop .quick-add-task-form textarea,
@@ -1655,35 +1707,35 @@ body.is-mobile {
 .is-desktop .quick-add-actions .btn,
 .is-tablet .quick-add-actions .btn,
 .is-mobile .quick-add-actions .btn {
-  min-height: 44px;
+  min-height: var(--size-md);
 }
 
 .is-desktop .btn,
 .is-tablet .btn,
 .is-mobile .btn {
-  min-height: 44px;
-  font-size: 1rem;
+  min-height: var(--size-md);
+  font-size: var(--fs-base);
 }
 
 .is-desktop .btn-icon,
 .is-tablet .btn-icon,
 .is-mobile .btn-icon {
-  width: 48px;
-  height: 48px;
+  width: var(--size-lg);
+  height: var(--size-lg);
 }
 
 .is-desktop .btn-icon.btn-sm,
 .is-tablet .btn-icon.btn-sm,
 .is-mobile .btn-icon.btn-sm {
-  width: 44px;
-  height: 44px;
+  width: var(--size-md);
+  height: var(--size-md);
 }
 
 .is-desktop .row-actions .btn-icon,
 .is-tablet .row-actions .btn-icon,
 .is-mobile .row-actions .btn-icon {
-  width: 40px;
-  height: 40px;
+  width: var(--size-md);
+  height: var(--size-md);
 }
 
 .is-desktop .edit-tasks-table col.col-actions,
@@ -1702,8 +1754,8 @@ body.is-mobile {
 .is-desktop input.input-title,
 .is-tablet input.input-title,
 .is-mobile input.input-title {
-  min-height: 44px;
-  font-size: 1rem;
+  min-height: var(--size-md);
+  font-size: var(--fs-base);
 }
 
 .is-desktop .task-item .checkbox-container,
@@ -1716,7 +1768,7 @@ body.is-mobile {
 .is-desktop .settings-checks .checkbox-container,
 .is-tablet .settings-checks .checkbox-container,
 .is-mobile .settings-checks .checkbox-container {
-  min-height: 48px;
+  min-height: var(--size-lg);
   padding-left: 2.5rem;
 }
 
@@ -1741,7 +1793,7 @@ body.is-mobile {
 .is-desktop .modal-day-option,
 .is-tablet .modal-day-option,
 .is-mobile .modal-day-option {
-  min-height: 44px;
+  min-height: var(--size-md);
 }
 
 /* The whole task row is the tap target: tapping it toggles the task */
@@ -1760,7 +1812,7 @@ body.is-mobile {
 .day-name-short {
   display: none;
   font-weight: 700;
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
 }
 
 .day-card {
@@ -1768,8 +1820,8 @@ body.is-mobile {
 }
 
 @container (max-width: 130px) {
-  /* Two swatches per row. On tablets and phones each is a little under 40px wide
-     here (about 35px), but 40px tall, so six colors take three short rows. */
+  /* Two swatches per row. On tablets and phones each is a little under 44px wide
+     here (about 35px), but 44px tall, so six colors take three short rows. */
   .quick-add-colors {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
@@ -1804,7 +1856,7 @@ body.is-mobile {
 
   .quick-add-task-form textarea::placeholder,
   .task-edit-form textarea::placeholder {
-    font-size: 0.875rem;
+    font-size: var(--fs-md);
   }
 
   .day-name {
@@ -1849,7 +1901,7 @@ body.is-mobile {
 
   .task-item .task-title {
     grid-column: 1 / -1;
-    font-size: 0.8125rem;
+    font-size: var(--fs-sm);
   }
 }
 
@@ -1872,7 +1924,7 @@ body.is-mobile {
   align-items: center;
   gap: 0.25rem 1rem;
   border-top: 1px solid var(--border);
-  font-size: 0.8125rem;
+  font-size: var(--fs-sm);
   color: var(--text-secondary);
 }
 
@@ -1880,7 +1932,7 @@ body.is-mobile {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 40px;
+  min-height: var(--size-md);
   padding: 0 0.5rem;
   border-radius: var(--radius-sm);
   color: inherit;
@@ -1997,15 +2049,15 @@ body.is-mobile .site-footer {
   --widget-color: var(--color-default);
   --ring: 3px;
   position: relative;
-  flex: 0 0 44px;
-  width: 44px;
+  flex: 0 0 var(--size-md);
+  width: var(--size-md);
   aspect-ratio: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   container-type: inline-size;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
@@ -2015,8 +2067,8 @@ body.is-mobile .site-footer {
 .is-desktop .completion-widget,
 .is-tablet .completion-widget,
 .is-mobile .completion-widget {
-  flex-basis: 48px;
-  width: 48px;
+  flex-basis: var(--size-lg);
+  width: var(--size-lg);
 }
 
 /* The ring (or, when done, the filled disc) is drawn behind the number */
@@ -2040,18 +2092,15 @@ body.is-mobile .site-footer {
 }
 
 .completion-widget.is-complete {
-  color: #fff;
+  color: var(--widget-on, var(--on-primary));
 }
 
-.completion-widget.widget-default { --widget-color: var(--text-secondary); }
-.completion-widget.widget-red { --widget-color: var(--color-red); }
-.completion-widget.widget-green { --widget-color: var(--color-green); }
-.completion-widget.widget-blue { --widget-color: var(--color-blue); }
-.completion-widget.widget-yellow { --widget-color: var(--color-yellow); }
-.completion-widget.widget-purple { --widget-color: var(--color-purple); }
-
-/* White doesn't read on yellow */
-.completion-widget.widget-yellow.is-complete { color: #1f2937; }
+.completion-widget.widget-default { --widget-color: var(--text-secondary); --widget-on: var(--on-color-default); }
+.completion-widget.widget-red { --widget-color: var(--color-red); --widget-on: var(--on-color-red); }
+.completion-widget.widget-green { --widget-color: var(--color-green); --widget-on: var(--on-color-green); }
+.completion-widget.widget-blue { --widget-color: var(--color-blue); --widget-on: var(--on-color-blue); }
+.completion-widget.widget-yellow { --widget-color: var(--color-yellow); --widget-on: var(--on-color-yellow); }
+.completion-widget.widget-purple { --widget-color: var(--color-purple); --widget-on: var(--on-color-purple); }
 
 /* "All tasks" is a ring (or, when done, a disc) with every task color */
 .completion-widget.widget-all::before {
@@ -2103,7 +2152,7 @@ body.is-mobile .completion-widget {
   flex: 1 1 0;
   min-width: 0;
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--fs-base);
   font-weight: 600;
   font-style: italic;
   line-height: 1.25;

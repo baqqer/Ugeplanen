@@ -4,7 +4,7 @@
 # Base images are pinned by digest so every build uses exactly the same
 # image; Dependabot (.github/dependabot.yml) opens a PR when a new one is out.
 # Keep the Go version in step with go.mod.
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS builder
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS builder
 
 # Set by BuildKit for each platform in a multi-arch build
 # (e.g. linux/arm/v7 -> TARGETOS=linux, TARGETARCH=arm, TARGETVARIANT=v7).

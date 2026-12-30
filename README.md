@@ -158,3 +158,5 @@ go test -race ./...
 [Apache 2.0](LICENSE)
 
 The GitHub icon in the page footer is the `mark-github` icon from [Octicons](https://github.com/primer/octicons), © GitHub Inc., used under the [MIT License](https://github.com/primer/octicons/blob/main/LICENSE).
+
+The fallback emoji font `static/fonts/noto-color-emoji.woff2` is [Noto Color Emoji](https://github.com/googlefonts/noto-emoji), © Google Inc., used under the [SIL Open Font License 1.1](static/fonts/OFL.txt).

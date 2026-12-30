@@ -2508,3 +2508,44 @@ func TestMotivationLogsPickAtDebug(t *testing.T) {
 		t.Errorf("motivation logged at info level: %q", out)
 	}
 }
+
+func TestEmojiFontFace(t *testing.T) {
+	// Symbols like ☀ ❤ ✂ are color emoji on phones but black text glyphs in
+	// desktop fonts. style.css maps emoji code points to the device's color
+	// emoji font first, and must leave digits, #, *, ©, ® and ™ to the text
+	// font (times and the footer would otherwise turn into emoji).
+	b, err := os.ReadFile("static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(b)
+	// The bundled fallback font must be next, for emoji newer than the
+	// device's own font, and must exist.
+	if !strings.Contains(css, `--font: "Ugeplanen Emoji", "Ugeplanen Emoji Fallback",`) {
+		t.Error(`--font must start with "Ugeplanen Emoji", "Ugeplanen Emoji Fallback"`)
+	}
+	if _, err := os.Stat("static/fonts/noto-color-emoji.woff2"); err != nil {
+		t.Error(err)
+	}
+	faces := regexp.MustCompile(`(?s)font-family: "Ugeplanen Emoji(?: Fallback)?";.*?unicode-range:([^;]*);`).FindAllStringSubmatch(css, -1)
+	if len(faces) != 2 {
+		t.Fatalf("found %d emoji faces with a unicode-range, want 2", len(faces))
+	}
+	var ranges [][]string
+	for _, f := range faces {
+		ranges = append(ranges, regexp.MustCompile(`U\+([0-9A-F]+)(?:-([0-9A-F]+))?`).FindAllStringSubmatch(f[1], -1)...)
+	}
+	for _, r := range ranges {
+		var lo, hi int
+		fmt.Sscanf(r[1], "%X", &lo)
+		hi = lo
+		if r[2] != "" {
+			fmt.Sscanf(r[2], "%X", &hi)
+		}
+		for _, c := range []int{'#', '*', '0', '9', 0xA9, 0xAE, 0x2122, 0x2190, 0xD7} {
+			if c >= lo && c <= hi {
+				t.Errorf("unicode-range %s covers %q, which must stay in the text font", r[0], rune(c))
+			}
+		}
+	}
+}

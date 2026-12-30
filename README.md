@@ -140,6 +140,8 @@ Each release archive has a `.sha256` file next to it; check a download with `sha
 
 - The GitHub Actions in the workflows are pinned by version tag, not by commit SHA, so a moved tag would run new code in the release job. Pin them to full SHAs (Dependabot keeps SHA pins up to date).
 
+- Emoji newer than a device's own emoji font (for example a new iPhone emoji viewed on Windows 10) show as an empty box there. Fixing that would mean shipping an emoji font with Ugeplanen.
+
 Found a bug or have an idea? [Open an issue](https://github.com/baqqer/Ugeplanen/issues).
 
 ## Development

@@ -2508,3 +2508,35 @@ func TestMotivationLogsPickAtDebug(t *testing.T) {
 		t.Errorf("motivation logged at info level: %q", out)
 	}
 }
+
+func TestEmojiFontFace(t *testing.T) {
+	// Symbols like ☀ ❤ ✂ are color emoji on phones but black text glyphs in
+	// desktop fonts. style.css maps emoji code points to the device's color
+	// emoji font first, and must leave digits, #, *, ©, ® and ™ to the text
+	// font (times and the footer would otherwise turn into emoji).
+	b, err := os.ReadFile("static/css/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(b)
+	if !strings.Contains(css, `--font: "Ugeplanen Emoji",`) {
+		t.Error(`--font must start with "Ugeplanen Emoji"`)
+	}
+	m := regexp.MustCompile(`(?s)font-family: "Ugeplanen Emoji";.*?unicode-range:([^;]*);`).FindStringSubmatch(css)
+	if m == nil {
+		t.Fatal(`no unicode-range for the "Ugeplanen Emoji" face`)
+	}
+	for _, r := range regexp.MustCompile(`U\+([0-9A-F]+)(?:-([0-9A-F]+))?`).FindAllStringSubmatch(m[1], -1) {
+		var lo, hi int
+		fmt.Sscanf(r[1], "%X", &lo)
+		hi = lo
+		if r[2] != "" {
+			fmt.Sscanf(r[2], "%X", &hi)
+		}
+		for _, c := range []int{'#', '*', '0', '9', 0xA9, 0xAE, 0x2122, 0x2190, 0xD7} {
+			if c >= lo && c <= hi {
+				t.Errorf("unicode-range %s covers %q, which must stay in the text font", r[0], rune(c))
+			}
+		}
+	}
+}

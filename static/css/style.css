@@ -3,13 +3,29 @@
    DejaVu), so a task typed on an iPhone looked different on a desktop. This
    face maps only emoji code points to the device's own color emoji font
    (local(), nothing is downloaded); digits, #, *, ©, ® and ™ are left out so
-   times and the footer stay in the text font. */
+   times and the footer stay in the text font.
+   "Ugeplanen Emoji Fallback" is the bundled Noto Color Emoji (OFL, see
+   static/fonts/OFL.txt) for emoji newer than the device's own font, such as
+   🫖 on Windows 10. Browsers fetch it only when an emoji on the page is
+   missing from the faces before it, and only where they draw COLRv1 color
+   fonts (Chrome, Edge, Firefox); Apple devices use their own emoji. */
 @font-face {
   font-family: "Ugeplanen Emoji";
   src: local("Apple Color Emoji"), local("AppleColorEmoji"),
     local("Segoe UI Emoji"), local("SegoeUIEmoji"),
     local("Noto Color Emoji"), local("NotoColorEmoji"),
     local("Android Emoji"), local("Twemoji Mozilla");
+  unicode-range: U+203C, U+2049, U+2139, U+2194-2199, U+21A9-21AA,
+    U+231A-231B, U+2328, U+23CF, U+23E9-23F3, U+23F8-23FA, U+24C2,
+    U+25AA-25AB, U+25B6, U+25C0, U+25FB-25FE, U+2600-27BF, U+2934-2935,
+    U+2B05-2B07, U+2B1B-2B1C, U+2B50, U+2B55, U+3030, U+303D, U+3297, U+3299,
+    U+FE0F, U+200D, U+20E3, U+1F000-1FAFF, U+E0020-E007F;
+}
+
+@font-face {
+  font-family: "Ugeplanen Emoji Fallback";
+  src: url("../fonts/noto-color-emoji.woff2") format("woff2") tech(color-COLRv1);
+  font-display: swap;
   unicode-range: U+203C, U+2049, U+2139, U+2194-2199, U+21A9-21AA,
     U+231A-231B, U+2328, U+23CF, U+23E9-23F3, U+23F8-23FA, U+24C2,
     U+25AA-25AB, U+25B6, U+25C0, U+25FB-25FE, U+2600-27BF, U+2934-2935,
@@ -36,7 +52,7 @@
   --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
   --radius: 12px;
   --radius-sm: 6px;
-  --font: "Ugeplanen Emoji", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --font: "Ugeplanen Emoji", "Ugeplanen Emoji Fallback", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
   --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
   /* Task Color Codes */

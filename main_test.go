@@ -2519,14 +2519,23 @@ func TestEmojiFontFace(t *testing.T) {
 		t.Fatal(err)
 	}
 	css := string(b)
-	if !strings.Contains(css, `--font: "Ugeplanen Emoji",`) {
-		t.Error(`--font must start with "Ugeplanen Emoji"`)
+	// The bundled fallback font must be next, for emoji newer than the
+	// device's own font, and must exist.
+	if !strings.Contains(css, `--font: "Ugeplanen Emoji", "Ugeplanen Emoji Fallback",`) {
+		t.Error(`--font must start with "Ugeplanen Emoji", "Ugeplanen Emoji Fallback"`)
 	}
-	m := regexp.MustCompile(`(?s)font-family: "Ugeplanen Emoji";.*?unicode-range:([^;]*);`).FindStringSubmatch(css)
-	if m == nil {
-		t.Fatal(`no unicode-range for the "Ugeplanen Emoji" face`)
+	if _, err := os.Stat("static/fonts/noto-color-emoji.woff2"); err != nil {
+		t.Error(err)
 	}
-	for _, r := range regexp.MustCompile(`U\+([0-9A-F]+)(?:-([0-9A-F]+))?`).FindAllStringSubmatch(m[1], -1) {
+	faces := regexp.MustCompile(`(?s)font-family: "Ugeplanen Emoji(?: Fallback)?";.*?unicode-range:([^;]*);`).FindAllStringSubmatch(css, -1)
+	if len(faces) != 2 {
+		t.Fatalf("found %d emoji faces with a unicode-range, want 2", len(faces))
+	}
+	var ranges [][]string
+	for _, f := range faces {
+		ranges = append(ranges, regexp.MustCompile(`U\+([0-9A-F]+)(?:-([0-9A-F]+))?`).FindAllStringSubmatch(f[1], -1)...)
+	}
+	for _, r := range ranges {
 		var lo, hi int
 		fmt.Sscanf(r[1], "%X", &lo)
 		hi = lo
